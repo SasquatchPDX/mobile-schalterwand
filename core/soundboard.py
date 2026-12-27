@@ -1,0 +1,55 @@
+"""Sound Board uses front panel IDs, independent of Blackout's bindings."""
+import json
+from pathlib import Path
+import random
+
+from hardware.uno import POSITIONS
+
+# Faceplate x coordinates from simulator/static/instruments.js.
+SPEAKERS = (104, 522)
+DIALS = (104, 250, 378, 522, 104, 250, 378, 522, 104, 178, 454, 522)
+
+
+def channel_map():
+    path = Path(__file__).resolve().parents[1] / "simulator/static/panel-map.json"
+    rotaries = json.loads(path.read_text(encoding="utf-8"))["rotaries"]
+    return {entry["sw"]: name for name, entry in rotaries.items()}
+
+
+class Clicks:
+    """Two matching UD1 reports per change. Never play the initial snapshot."""
+    def __init__(self):
+        self.mapping = channel_map()
+        self.last = {}
+        self.stable = {}
+
+    def feed(self, frame):
+        changes = []
+        for channel, raw in frame.items():
+            if raw in POSITIONS and self.last.get(channel) == raw:
+                if self.stable.get(channel, raw) != raw:
+                    changes.append(self.mapping[channel])
+                self.stable[channel] = raw
+        self.last = frame.copy()
+        return changes
+
+
+class SoundBoard:
+    def __init__(self, count):
+        if count < 2:
+            raise ValueError("Prepare at least two sounds with python -m audio.soundboard")
+        self.count = count
+        self.bag = []
+        self.previous = None
+
+    def click(self, dial):
+        if not self.bag:
+            self.bag = list(range(self.count))
+            random.shuffle(self.bag)
+            if self.bag[-1] == self.previous:
+                self.bag[0], self.bag[-1] = self.bag[-1], self.bag[0]
+        self.previous = self.bag.pop()
+        x = DIALS[int(dial[1:]) - 1]
+        left, right = SPEAKERS
+        pan = 2 * (x - left) / (right - left) - 1
+        return dict(dial=dial, clip=self.previous, pan=pan)

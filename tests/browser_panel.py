@@ -78,10 +78,10 @@ def watch_board(page):
         page.click("#clearMap")
         page.fill("#slot3 input", "")
         page.set_input_files("#mapFile", save.value.path())
-        page.wait_for_function("document.querySelector('#slot3 input').value === '4'")
+        page.wait_for_function("() => document.querySelector('#slot3 input').value === '4'")
         assert page.input_value("#slot3 select") == "1"
         page.set_input_files("#mapFile", {"name":"invalid.json", "mimeType":"application/json", "buffer":b"{}"})
-        page.wait_for_function("document.querySelector('#mapStatus').textContent.startsWith('Invalid')")
+        page.wait_for_function("() => document.querySelector('#mapStatus').textContent.startsWith('Invalid')")
         assert page.input_value("#slot3 select") == "1"
         page.click("#clearMap")
         page.select_option("#assignments label:first-child select", "12")
@@ -119,6 +119,17 @@ def exercise(page):
     assert page.locator('.meter[data-mode="mark"]').count() == 4
     assert page.locator(".speaker").count() == 2
     assert page.inner_text("#percentage") == "65%"
+    if page.is_visible("#scenario"):
+        page.click("#scenario")
+        wait("current.soundboard")
+        for dial, side in (("R01", 0), ("R12", 1)):
+            page.click("#resetButton")
+            wait("!current.lastTrigger")
+            page.click(f"#{dial} .dial")
+            wait(f"current.lastTrigger?.dial === '{dial}'")
+            wait(f"audio.levels()[{side}] > .001 && audio.levels()[{1-side}] < .00001")
+        page.click("#scenario")
+        wait("!current.soundboard && !audio.samples.size")
     for channel, index in (("SPK_L", 0), ("SPK_R", 1)):
         page.click("#" + channel)
         wait(f"audio.levels()[{index}] > .05 && audio.levels()[{1-index}] < .01")
@@ -152,7 +163,7 @@ def exercise(page):
     page.mouse.up()
     wait("current.rotaries[11].value>.2 && current.rotaries[11].value<.49")
     page.select_option('[data-device="R12"] [data-field="role"]', "start")
-    page.wait_for_selector("#R09.target")
+    page.wait_for_selector("#R12.target")
     page.click("#link")
     wait("!current.connected")
     page.click("#link")

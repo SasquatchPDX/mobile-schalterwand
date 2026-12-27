@@ -44,7 +44,10 @@ function setupTools() {
     if (e.target.type !== "range") return;
     const id = e.target.closest("[data-device]").dataset.device,
       v = +e.target.value;
-    if (id.startsWith("R")) queueMove("rotate", id, v / 100);
+    if (id.startsWith("R")) {
+      if (current.soundboard) enableSound();
+      queueMove("rotate", id, v / 100);
+    }
     if (id.startsWith("L")) queueMove("lamp", id, { brightness: v });
     if (id.startsWith("M")) queueMove("meter", id, { manual: v, source: "manual" });
   };
@@ -103,6 +106,7 @@ function renderView(s) {
   const roles = Object.fromEntries(
     Object.entries(roleNames).filter(([role]) => !s.reduced || !["verify", "thermal_trim"].includes(role)),
   );
+  if (s.soundboard) roles.unused = "Sound";
   const stops = Object.fromEntries(
     [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => [i, i ? i + " stops" : "Continuous"]),
   );
@@ -131,9 +135,9 @@ function renderView(s) {
 function drawTools(s) {
   const live = s.source === "physical";
   $("#source").value = s.source;
-  $("#source option[value=physical]").disabled = !s.liveAllowed;
-  $("#mode").value = s.reduced ? "3" : "5";
-  $("#mode").disabled = live;
+  $("#source option[value=physical]").disabled = !s.liveAllowed || s.soundboard;
+  $("#mode").value = s.soundboard ? "12" : s.reduced ? "3" : "5";
+  $("#mode").disabled = live || s.soundboard;
   $("#link").disabled = live && !s.panelError;
   text(
     $("#link"),
@@ -148,7 +152,7 @@ function drawTools(s) {
           ? "Switching input or mission restarts the simulation."
           : "Virtual I/O only. For live input, launch with a commissioned Uno and the panel flags."),
   );
-  const key = [view, s.reduced, s.source].join();
+  const key = [view, s.reduced, s.source, s.soundboard].join();
   if (viewKey !== key) {
     $("#inspector").innerHTML = renderView(s);
     for (const b of document.querySelectorAll("[data-test]")) b.onclick = () => testSpeaker(b.dataset.test);
@@ -178,14 +182,15 @@ function drawTools(s) {
       row.querySelectorAll("select").forEach((el) => {
         const value = String(c[el.dataset.field]);
         if (el.value !== value) el.value = value;
-        el.disabled = rot && live;
+        el.disabled = rot && (live || s.soundboard);
       });
       const range = row.querySelector("input");
       if (!range.matches(":active")) range.value = val;
       range.disabled = rot && (live || s.paused);
       text(
         row.querySelector("output"),
-        rot ? positionText(c, s.positions[i]) + " · " + val + "%" : val + "%",
+        rot && s.soundboard ? "Stop " + (1 + Math.round(3 * c.value)) :
+          rot ? positionText(c, s.positions[i]) + " · " + val + "%" : val + "%",
       );
     });
   }

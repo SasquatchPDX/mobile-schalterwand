@@ -25,6 +25,26 @@ For Windows development use `py -m venv .venv`, then `.\.venv\Scripts\python.exe
 - `python app.py mock` uses latching keys. Toggle S for START, R for RESERVE BUS, I for DRIVE ISOLATE, V for VERIFY. Use 1, 2 and 3 for LOW, BAND and HIGH. The mission only accepts a fresh VERIFY when ERIKA asks. At the end toggle the controls back off and set trim to 1.
 - `python -m unittest discover -v` runs offline checks. The audio tests need NumPy and eSpeak NG for full coverage.
 
+## Sound Board
+
+**Scenario 02** is free play. Each change picks a new clip from a shuffled deck. All clips, including the clock recordings, are dial sounds. Nothing plays on a timer. The deck plays through before repeating. The same dial replaces its previous clip. Up to four different dials can play together, with the oldest fading out on the fifth.
+
+Open **Board Simulator.cmd** and click **Sound Board** beside the mission number. Click any of the twelve dials or press **1234 / ASDF / ZXCV** for the three rows, left to right. **M** mutes and clears playback. **Reset** silences all clips. The stereo marker shows the latest dial’s position. The outer knobs play from one speaker and the inner knobs blend both channels using the faceplate coordinates. R10 and R11 pan farther out than R02 and R03.
+
+The private Pi ZIP already includes the prepared audio. Extract it alongside any existing installation. From inside the new folder, run `sha256sum -c --quiet SHA256SUMS`. Use the existing game Python environment or follow **First run** above. No FFmpeg or speech engine is needed for Sound Board playback. Confirm the speaker routing at low volume before operating the panel.
+
+```sh
+python app.py devices
+python app.py soundboard --mock --device N
+python app.py soundboard --confirm-isolated --device N
+```
+
+Replace N with the confirmed stereo output index. Omit `--device N` to use a soundcheck route saved in this installation. The keyboard test uses the same keys as the simulator. Test **1** on the left and **4** on the right. Add `--swap` if the cables are reversed. **M** mutes and **Q** or **Ctrl+C** stops. The explicit device starts at 0.06 gain. The maximum is 0.20.
+
+Use the last command only on the secured, isolated panel with the [measured mapping](../Control_Mapping.md) and a controller already reporting SW1–SW12. Opening the serial port can reset the Uno. Its last documented firmware was restored to the original silent sketch. This command does not flash it or send lamp commands. It exits if reports stop. The first stable readings establish the positions silently. Two matching valid reports confirm a change. The scanner can miss quick turns and cannot distinguish electrically identical detents, including 12 and 3 o’clock on the middle row.
+
+To replace the library, put MP3 and WAV files under `sounds/` on the development PC and run `python -m audio.soundboard` with NumPy and FFmpeg available. Restart the simulator afterwards. Keep the originals and generated `audio/.cache/soundboard/` private. The index records relative source names and the prepared mono WAVs used for stereo positioning.
+
 ## Watch board
 
 Use one Arduino Uno R3 (USB 2341:0043) connected to the computer hosting the simulator. Opening the serial port may reset the Uno. Confirm isolation and stop any other game or serial monitor first. The portable Windows executable includes pySerial. From source, run the simulator with the project environment or install `pyserial==3.5`.

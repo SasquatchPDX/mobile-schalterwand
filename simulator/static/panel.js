@@ -27,8 +27,9 @@ function icon(button, name, caption) {
   $(button + " use").setAttribute("href", "#" + name);
   text($(button + " span"), caption);
 }
-function renderTime(seconds) {
-  const next = seconds === null ? "--:--" : pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
+function renderTime(seconds, hit) {
+  const next = hit ? hit.dial.slice(1) + ":" + pad(hit.clip + 1)
+    : seconds === null ? "--:--" : pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
   if (clockFace === next) return;
   clockFace = next;
   // Six-sided segments, in clockwise order from the top, then the center.
@@ -66,12 +67,25 @@ function draw(s) {
   current = s;
   showActivity(s);
   if (s.source === "watch") {
+    $("#balance").hidden = true;
     paintPanel(s, old);
     audio.update(s);
     return;
   }
-  renderTime(s.connected ? s.remaining : null);
-  text($("#phase"), s.paused ? "Paused" : phaseNames[s.phase]);
+  const board = s.soundboard, hit = s.lastTrigger;
+  $("#scenario").hidden = live || s.samples < 2;
+  text($("#scenario"), board ? "Blackout" : "Sound Board");
+  text($(".mission .chapter span"), board ? "Scenario 02" : "Mission 01");
+  text($(".mission h2"), board ? "Sound Board" : "Blackout");
+  text($("#guideLabel"), board ? "Free play" : "ERIKA");
+  $("#soundHelp").hidden = s.samples < 2;
+  text($("#manual h2"), s.samples < 2 ? "Blackout · crew guide" : "Crew guide");
+  $(".speeds").hidden = board;
+  $("#balance").hidden = !board;
+  if (board) $(".panTrack").style.setProperty("--position", 50 * (1 + (hit?.pan || 0)) + "%");
+  renderTime(!s.connected || board ? null : s.remaining, board && s.connected && hit);
+  const phase = board && s.connected ? (hit ? "Dial · Clip" : s.samples + " clips") : phaseNames[s.phase];
+  text($("#phase"), s.paused ? "Paused" : phase);
   text($("#countdown"), s.connected && !s.paused && s.countdown ? s.countdown + " s" : "");
   text($("#message"), s.message);
   $(".phase").classList.toggle("warning", !s.connected || s.phase === "FAIL");
@@ -206,6 +220,7 @@ $("#sound").onclick = () => {
   enableSound();
 };
 $("#pauseButton").onclick = () => command("pause");
+$("#scenario").onclick = () => command("soundboard", !current.soundboard);
 $("#resetButton").onclick = () => command("reset");
 for (const b of document.querySelectorAll("[data-speed]"))
   b.onclick = () => command("speed", +b.dataset.speed);
@@ -224,6 +239,14 @@ document.addEventListener("keydown", (e) => {
   if (key === "p" && current?.source === "virtual") $("#pauseButton").click();
   if (key === "?" && current?.source !== "watch") $("#help").click();
   if (!current || current.paused || current.source !== "virtual") return;
+  if (current.soundboard) {
+    const dial = "1234asdfzxcv".indexOf(key);
+    if (dial >= 0 && key.length === 1) {
+      enableSound();
+      stepDial(dial);
+    }
+    return;
+  }
   const idx = current.rotaries.findIndex((r) => r.role === role);
   if (idx >= 0) {
     enableSound();

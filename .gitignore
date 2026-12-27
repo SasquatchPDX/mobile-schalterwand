@@ -8,3 +8,4 @@ config/*.tmp
 .pytest_cache/
 dist/
 /backups/
+/sounds/

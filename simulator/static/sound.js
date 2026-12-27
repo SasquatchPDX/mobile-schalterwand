@@ -2,6 +2,7 @@
 // and explicitly local English system voices are eligible for playback.
 window.BoardAudio = class BoardAudio {
   constructor() {
+    this.samples = new Map();
     this.queue = [];
     this.buffers = new Map();
     this.volume = 65;
@@ -81,7 +82,7 @@ window.BoardAudio = class BoardAudio {
       // Restart only its current line, at the new level, after a knob drag.
       if (this.current?.utterance || this.speechTimer) this.deferSpeech(100);
     } else if (this.state) {
-      this.update({ ...this.state, events: [] });
+      this.update({ ...this.state, events: [], trigger: null });
     }
   }
 
@@ -93,7 +94,7 @@ window.BoardAudio = class BoardAudio {
       if (this.ctx === ctx) this.disable();
       throw error;
     }
-    if (this.ctx === ctx && this.state) this.update({ ...this.state, events: [] });
+    if (this.ctx === ctx && this.state) this.update({ ...this.state, events: [], trigger: null });
   }
 
   disable() {
@@ -128,6 +129,8 @@ window.BoardAudio = class BoardAudio {
   }
 
   stop() {
+    for (const job of this.samples.values()) this.stopSample(job);
+    this.samples.clear();
     this.clearSpeech();
     this.hum?.stop();
     this.rotor?.stop();
@@ -135,6 +138,43 @@ window.BoardAudio = class BoardAudio {
     this.analyzers = null;
     this.testingUntil = 0;
     this.output = this.ambient = this.hum = this.rotor = null;
+  }
+
+  stopSample(job) {
+    job.abort.abort();
+    if (!job.source) return;
+    const now = this.ctx.currentTime;
+    job.level.gain.setTargetAtTime(0, now, 0.002);
+    job.source.stop(now + 0.012);
+  }
+
+  async sample({ dial, clip, pan }) {
+    const ctx = this.ctx;
+    const old = this.samples.has(dial) ? dial : this.samples.size >= 4 ? this.samples.keys().next().value : null;
+    if (old) {
+      this.stopSample(this.samples.get(old));
+      this.samples.delete(old);
+    }
+    const job = { abort: new AbortController() };
+    this.samples.set(dial, job);
+    const done = () => {
+      if (this.samples.get(dial) === job) this.samples.delete(dial);
+    };
+    try {
+      const response = await fetch("/sample/" + clip + ".wav", { signal: job.abort.signal });
+      if (!response.ok) throw Error("Sample unavailable");
+      const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      if (job.abort.signal.aborted) return;
+      job.source = ctx.createBufferSource();
+      job.level = ctx.createGain();
+      job.source.buffer = buffer;
+      job.source.connect(job.level).connect(this.pan(pan)).connect(this.program);
+      job.source.onended = done;
+      job.source.start();
+    } catch (error) {
+      done();
+      if (!job.abort.signal.aborted) toast("Clip unavailable. Check the Sound Board library.");
+    }
   }
 
   start() {
@@ -150,7 +190,7 @@ window.BoardAudio = class BoardAudio {
       splitter.connect(analyzer, channel);
       return analyzer;
     });
-    this.samples = new Float32Array(1024);
+    this.waveform = new Float32Array(1024);
     this.bus = ctx.createWaveShaper();
     this.bus.curve = new Float32Array([-1, 0, 1]); // clamp before master gain
     this.bus.connect(this.output);
@@ -178,10 +218,10 @@ window.BoardAudio = class BoardAudio {
   levels() {
     if (!this.analyzers || !this.gain || this.ctx.state !== "running") return [0, 0];
     return this.analyzers.map((analyzer) => {
-      analyzer.getFloatTimeDomainData(this.samples);
+      analyzer.getFloatTimeDomainData(this.waveform);
       let sum = 0;
-      for (const sample of this.samples) sum += sample * sample;
-      return Math.min(1, Math.sqrt(sum / this.samples.length) * 28);
+      for (const sample of this.waveform) sum += sample * sample;
+      return Math.min(1, Math.sqrt(sum / this.waveform.length) * 28);
     });
   }
 
@@ -325,6 +365,10 @@ window.BoardAudio = class BoardAudio {
     if (state.paused || !state.connected) return;
     const opening = !this.output;
     if (opening) this.start();
+    if (state.soundboard) {
+      if (state.trigger) this.sample(state.trigger);
+      return;
+    }
     const now = this.ctx.currentTime;
     const base = 86 + state.power * 0.4;
     this.hum.frequency.setTargetAtTime(base, now, 0.15);

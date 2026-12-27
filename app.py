@@ -1,6 +1,6 @@
 """UNTER DRUCK host. All serial access is receive-only."""
 import argparse
-from contextlib import contextmanager, closing
+from contextlib import contextmanager, closing, ExitStack
 import os
 import sys
 import time
@@ -11,7 +11,7 @@ from core.mission import Mission, NEUTRAL
 from hardware.panel import PROFILE, ROLES, Profile, Stream, commission
 from hardware.uno import find_uno, monitor, open_port
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 @contextmanager
@@ -138,6 +138,48 @@ def run(reduced, audio, stream=None, profile=None):
             time.sleep(.005)
 
 
+def sound_board(args):
+    if args.mock and not sys.stdin.isatty():
+        raise ValueError("Use an interactive terminal for Sound Board keyboard input.")
+    from audio import stereo, soundboard
+    from core.soundboard import Clicks, SoundBoard
+
+    files = soundboard.library()
+    board = SoundBoard(len(files))
+    clicks = Clicks()
+    device, gain = route.resolve() if args.device is None else (args.device, .06)
+    mixer, output = stereo.stream(files, device, args.gain if args.gain is not None else gain, args.swap)
+    keys = "1234asdfzxcv"
+    with ExitStack() as stack:
+        stack.enter_context(output)
+        key = stack.enter_context(keyboard())
+        if args.mock:
+            print("Virtual dials by row: 1 2 3 4 / A S D F / Z X C V")
+        else:
+            device = find_uno(args.port)
+            link = stack.enter_context(open_port(device))
+            panel = Stream(link)
+            print(f"Waiting for SW1–SW12 reports on {device.device}.")
+        print(f"Sound Board · {len(files)} clips · M mute, Q stop", flush=True)
+        while output.active:
+            command = key()
+            if command == "q":
+                return
+            if command == "m":
+                mixer.muted = not mixer.muted
+                print("Muted" if mixer.muted else "Sound on", flush=True)
+            if args.mock:
+                changes = [f"R{keys.index(command)+1:02}"] if command and command in keys else []
+            else:
+                frame = panel.poll()
+                changes = clicks.feed(frame) if frame else []
+            if not mixer.muted:
+                for dial in changes:
+                    mixer.events.append(board.click(dial))
+            time.sleep(.005)
+        raise ConnectionError("Stereo output stopped.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -152,6 +194,12 @@ def main():
     demo_args.add_argument("--fail", action="store_true")
     demo_args.add_argument("--wav", help="Render a new WAV file without speaker playback")
     mock = modes.add_parser("mock", help="Interactive keyboard game")
+    board = modes.add_parser("soundboard", help="One panned sound per dial change")
+    source = board.add_mutually_exclusive_group(required=True)
+    source.add_argument("--mock", action="store_true", help="Use the keyboard instead of USB")
+    source.add_argument("--confirm-isolated", action="store_true",
+                        help="Listen to the isolated panel. Opening USB can reset the Uno.")
+    board.add_argument("--swap", action="store_true", help="Reverse speaker channels")
     live = modes.add_parser("play", help="Commissioned controller and speakers")
     modes.add_parser("check", help="Check saved audio and USB identities without playback or serial I/O")
     listen = modes.add_parser("monitor", help="Passively display recognized switch reports")
@@ -164,20 +212,23 @@ def main():
     prep = modes.add_parser("prepare", help="Pre-render speech without playback")
     for mode in [demo_args, mock, bind, prep]:
         mode.add_argument("--reduced", action="store_true")
-    for mode in [listen, bind, live]:
+    for mode in [listen, bind, live, board]:
         mode.add_argument("--port", help="Default: auto-detect a single matching Uno")
-    for mode in [mock, test, live]:
+    for mode in [mock, test, live, board]:
         mode.add_argument("--device", type=int, required=mode is test,
                           help="Audio output index from devices")
         default_gain = .06 if mode is test else (.12 if mode is mock else None)
         mode.add_argument("--gain", type=float, default=default_gain)
     args = parser.parse_args()
-    print(f"UNTER DRUCK {VERSION} | KSS Kassandra | 01 Blackout")
+    title = "02 Sound Board" if args.mode == "soundboard" else "01 Blackout"
+    print(f"UNTER DRUCK {VERSION} | KSS Kassandra | {title}")
     if args.mode == "simulator":
         from simulator.server import launch
         if args.allow_panel and not args.confirm_isolated:
             simulator.error("--allow-panel also requires --confirm-isolated")
         launch(args.port, not args.no_browser, allow_panel=args.allow_panel)
+    elif args.mode == "soundboard":
+        sound_board(args)
     elif args.mode == "devices":
         from serial.tools.list_ports import comports
         from hardware.uno import USB_ID

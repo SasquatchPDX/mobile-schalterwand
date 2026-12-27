@@ -1,4 +1,10 @@
-# Panel inventory and verification · 2026-12-19
+# Panel inventory and verification
+
+## Sound Board 0.3.0 · 27 December 2026
+
+The development PC prepared 51 MP3 and nine WAV files from the private library. All 60 unit and integration tests passed locally, including synthetic Uno reports, left/right balance for all twelve dials, channel reversal, mute, shuffle and overload checks. The muted browser test passed for both scenarios. Blackout success and failure demos returned to idle.
+
+Windows showed no Pi USB interface or mounted boot volume. Neither saved hostname resolved and the previous SSH addresses timed out. The package was prepared locally. Transfer, physical inputs, speaker orientation and room volume remain unverified for this version. No serial port was opened and no firmware was changed.
 
 ## Supervised hardware test · 19 December 2026
 

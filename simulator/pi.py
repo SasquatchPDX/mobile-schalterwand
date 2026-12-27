@@ -32,6 +32,7 @@ except ValueError as exc:
 def bundle():
     # Never send local profiles, development files, SSH material or card images.
     paths = ["audio/__init__.py", "audio/player.py", "audio/dialogue_en.csv",
+             "audio/soundboard.py", "core/soundboard.py",
              "scenarios/01_blackout.json", "core/__init__.py", "core/mission.py",
              "hardware/__init__.py", "hardware/uno.py", "hardware/panel.py",
              "simulator/static/panel-map.json"]

@@ -97,7 +97,9 @@
             <ol id="changes" aria-live="polite"></ol>
           </section>
           <section class="mission">
-            <div class="chapter"><span>Mission 01</span><i></i></div>
+            <div class="chapter"><span>Mission 01</span><i></i>
+              <button id="scenario" hidden title="Switch scenarios and reset the panel">Sound Board</button>
+            </div>
             <h2>Blackout</h2>
             <div class="display">
               <div id="clock" role="timer" aria-label="03:00"></div>
@@ -111,7 +113,7 @@
               <svg viewBox="0 0 32 22" aria-hidden="true">
                 <path d="M2 9v4m4-8v12m4-14v16m4-12v8m4-14v20m4-15v10m4-12v14m4-9v4" />
               </svg>
-              ERIKA
+              <span id="guideLabel">ERIKA</span>
             </div>
             <p id="message" aria-live="polite">Switch START on to begin.</p>
           </section>
@@ -121,6 +123,10 @@
               <button data-speed="1" aria-pressed="true">1×</button><button data-speed="4">4×</button
               ><button data-speed="12">12×</button>
             </div>
+          </section>
+          <section id="balance" hidden>
+            <div class="section-title">Stereo position</div>
+            <div class="panTrack"><span>L</span><i></i><span>R</span></div>
           </section>
           <section class="master">
             <div class="section-title">Master volume</div>
@@ -155,6 +161,7 @@
           <label
             >Mission
             <select id="mode">
+              <option value="12" hidden disabled>Sound Board · 12</option>
               <option value="5">Five selectors</option>
               <option value="3">Three selectors</option>
             </select></label
@@ -199,6 +206,11 @@
             <svg><use href="#close" /></svg>
           </button>
         </div>
+        <p id="soundHelp" hidden>
+          In Sound Board, turn any dial to play a new clip. Try keys <b>1234 / ASDF / ZXCV</b> for the
+          three rows. The sound follows the dial's horizontal position. M mutes and P pauses.
+          Select Blackout to return to the mission.
+        </p>
         <p>
           Save the Kassandra before core strain reaches 100% or the three-minute clock runs out. The 20-second
           briefing is free.

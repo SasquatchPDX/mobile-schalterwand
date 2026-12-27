@@ -1,6 +1,12 @@
-# UNTER DRUCK · 01 Blackout
+# UNTER DRUCK · Blackout and Sound Board
 
 The Raspberry Pi hosts the offline mission. The simulator runs the same mission on a computer without any hardware. The panel has 12 wired selectors and eight wired lamps. The four instrument windows are unwired. All 12 selector channels and eight lamp channels have been mapped on the physical Uno. The [replacement firmware and Pi console](docs/UNO.md) support individual lamp pulses. The game and Watch board keep USB receive-only.
+
+## Sound Board
+
+Open **Board Simulator.cmd** and select **Sound Board** beside Mission 01. Turn any dial to play a clip. The sound follows the knob’s position between the two speaker grilles. The display shows the dial number on the left and the clip number on the right. Select **Blackout** to return.
+
+The private library is prepared locally from `sounds/` and stays outside Git. On a new checkout, run `python -m audio.soundboard` with NumPy and FFmpeg installed before opening the simulator. The Pi can use the prepared library offline. See [Sound Board setup and controls](docs/INSTALL.md#sound-board).
 
 ## Try the board simulator
 

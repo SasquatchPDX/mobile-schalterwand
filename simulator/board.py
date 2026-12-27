@@ -4,6 +4,7 @@ import time
 
 from audio.player import lines
 from core.mission import Mission, NEUTRAL, T, HZ
+from core.soundboard import SoundBoard
 from hardware.panel import Reports, ROLES
 from simulator.panel import DOWN, SIDE, UP, VirtualPanel
 
@@ -19,12 +20,14 @@ def simulator_lines(reduced):
 
 
 class Board:
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, samples=0):
         self.clock = clock
         self.generation = 0
         self.speed = 1
         self.reduced = False
-        self.panel = VirtualPanel()
+        self.samples = samples
+        self.soundboard = None
+        self.panel = self.blackout_panel = VirtualPanel()
         self.reset()
 
     def reset(self, preserve=False):
@@ -33,6 +36,12 @@ class Board:
         self.paused = False
         self.last = self.clock()
         self.profile = self.panel.profile(self.reduced, preserve)
+        self.trigger = None
+        self.last_trigger = None
+        if self.soundboard:
+            for rotary in self.panel.rotaries:
+                rotary.role = "unused"
+                rotary.custom_detents = 4
         self.lines = simulator_lines(self.reduced)
         self.reader = Reports()
         self.game = Mission(reduced=self.reduced, snapshot=self.read())
@@ -46,7 +55,7 @@ class Board:
     def read(self):
         self.frame = "".join(f"SW{i}: {raw}\r\n" for i, raw in enumerate(self.positions, 1))
         report, = self.reader.feed(self.frame.encode("ascii"))
-        self.mapped = self.profile.map(report)
+        self.mapped = NEUTRAL.copy() if self.soundboard else self.profile.map(report)
         return self.mapped
 
     def apply_snapshot(self, mapped):
@@ -57,6 +66,8 @@ class Board:
 
     def rotary_command(self, action, component, setting):
         rotary = self.panel.rotary(component)
+        if self.soundboard and action in ("bind", "detents"):
+            raise ValueError("Sound Board uses four fixed detents")
         if action == "bind":
             if self.panel.bind(rotary, setting):
                 connected = self.connected
@@ -81,20 +92,26 @@ class Board:
         if self.paused:
             return
         previous = rotary.value
-        if action == "switch":
+        if action == "switch" and self.soundboard and setting == "back":
+            rotary.rotate((round(rotary.value * 3) - 1) % 4 / 3)
+        elif action == "switch":
             rotary.switch(setting)
         else:
             rotary.rotate(setting)
         if rotary.value != previous:
             self.panel.log(component, f"{rotary.value:.1%} · {rotary.position}")
-            if self.connected:
+            if self.connected and self.soundboard:
+                self.read()
+                self.trigger = self.last_trigger = self.soundboard.click(component)
+                self.transcript.append(f"{component} · Clip {self.trigger['clip'] + 1}")
+            elif self.connected:
                 self.apply_snapshot(self.read())
 
     def advance(self):
         now = self.clock()
         seconds = max(0, now - self.last) * self.speed
         self.last = now
-        if self.paused or not self.connected:
+        if self.paused or not self.connected or self.soundboard:
             return
         previous = self.game.phase
         self.game.advance(seconds)
@@ -104,9 +121,13 @@ class Board:
 
     def control(self, action, value=None, position=None):
         self.advance()
-        if action == "reset":
+        if action == "soundboard" and type(value) is bool:
+            self.soundboard = SoundBoard(self.samples) if value else None
+            self.panel = VirtualPanel() if value else self.blackout_panel
             self.reset()
-        elif action == "mode" and type(value) is bool:
+        elif action == "reset":
+            self.reset()
+        elif action == "mode" and type(value) is bool and not self.soundboard:
             self.reduced = value
             self.reset()
         elif action == "speed" and type(value) is int and value in (1, 4, 12):
@@ -137,6 +158,8 @@ class Board:
             return 0, "Link lost. Reconnect to begin a fresh round."
         if self.paused:
             return 0, "Simulation paused. Resume to continue."
+        if self.soundboard:
+            return 0, "Turn any dial. Each click plays a new sound from that direction."
         if g.phase == "IDLE":
             return 1, "Switch START on to begin."
         if g.phase == "RESET":
@@ -174,13 +197,16 @@ class Board:
         role_number, message = self.prompt()
         role = ROLES[role_number - 1] if role_number else ""
         active = self.profile.inputs[role]["id"] if role else 0
-        events = g.drain() if self.connected else []
+        events = g.drain() if self.connected and not self.soundboard else []
         self.transcript.extend(self.lines[e] for e in events if e in self.lines)
         self.transcript = self.transcript[-12:]
         age = self.elapsed - self.phase_since
         duration = {"ORIENTATION": T["orientation"] / HZ, "CHECK": T["verify_dwell"] / HZ,
                     "FAIL": 15, "WIN": 15}.get(g.phase)
-        return dict(phase=g.phase if self.connected else "OFFLINE", power=round(g.power, 1),
+        trigger, self.trigger = self.trigger, None
+        return dict(samples=self.samples, soundboard=bool(self.soundboard),
+                    trigger=trigger, lastTrigger=self.last_trigger,
+                    phase=g.phase if self.connected else "OFFLINE", power=round(g.power, 1),
                     strain=round(g.strain, 1), capacity=round(g.capacity, 1), trim=g.trim,
                     isolated=g.isolated, reserve=g.reserve, remaining=math.ceil(g.remaining),
                     countdown=max(0, math.ceil(duration - age)) if duration else None,

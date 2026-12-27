@@ -11,6 +11,7 @@ import time
 import webbrowser
 
 from audio.player import prepare
+from audio.soundboard import library
 from simulator import jack
 from simulator.board import Board, simulator_lines
 from simulator.live import PanelSession
@@ -67,7 +68,8 @@ def save_audio(path, data):
 class Console(ThreadingHTTPServer):
     def __init__(self, port=0, *, preferences=None, allow_panel=False, pi_jack=False):
         super().__init__(("127.0.0.1", port), Handler)
-        self.board = PanelSession(Board(), allowed=allow_panel)
+        self.samples = library()
+        self.board = PanelSession(Board(samples=len(self.samples)), allowed=allow_panel)
         self.origin = f"http://127.0.0.1:{self.server_port}"
         self.lock = threading.Lock()
         self.preferences = audio_path() if preferences is None else Path(preferences)
@@ -109,6 +111,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return self.send_error(403)
+        clip = re.fullmatch(r"/sample/([0-9]{1,6})\.wav", self.path)
+        if clip and int(clip[1]) < len(self.server.samples):
+            try:
+                body = self.server.samples[int(clip[1])].read_bytes()
+            except OSError:
+                return self.send_error(404)
+            return self.send(body, "audio/wav")
         if self.path == "/preferences":
             with self.server.lock:
                 state = load_audio(self.server.preferences)
@@ -160,14 +169,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(b"{}", "application/json")
 
     def do_POST(self):
-        if (not self.allowed() or self.path not in ("/board", "/preferences", "/jack")
-                or self.headers.get_content_type() != "application/json"):
-            return self.send_error(403)
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= 512:
                 raise ValueError()
-            command = json.loads(self.rfile.read(size))
+            # Drain bounded requests before rejecting them. Closing with unread
+            # bytes can turn a 403 into a connection reset on Windows.
+            body = self.rfile.read(size)
+            if (not self.allowed() or self.path not in ("/board", "/preferences", "/jack")
+                    or self.headers.get_content_type() != "application/json"):
+                return self.send_error(403)
+            command = json.loads(body)
             if self.path == "/jack":
                 return self.test_jack(command)
             with self.server.lock:

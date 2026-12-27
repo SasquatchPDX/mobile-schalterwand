@@ -156,6 +156,7 @@ function bindDial(el, index) {
     dragged = false;
   el.onpointerdown = (e) => {
     if (blocked() || e.button !== 0 || !e.isPrimary) return;
+    if (!master && current.soundboard) enableSound();
     const box = el.getBoundingClientRect();
     origin = { x: e.clientX, y: e.clientY, value: read(), range: Math.max(box.width * 1.35, 85) };
     dragged = false;
@@ -191,6 +192,7 @@ function bindDial(el, index) {
   };
   el.onkeydown = (e) => {
     if (blocked()) return;
+    if (!master && current.soundboard) enableSound();
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       return master ? $("#sound").click() : stepDial(index);
@@ -199,6 +201,7 @@ function bindDial(el, index) {
       minus = ["ArrowLeft", "ArrowDown"].includes(e.key);
     if (!plus && !minus && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
+    if (!master && current.soundboard && (plus || minus)) return stepDial(index, minus);
     change(plus ? read() + step() : minus ? read() - step() : Number(e.key === "End"));
   };
   el.addEventListener(
@@ -206,13 +209,16 @@ function bindDial(el, index) {
     (e) => {
       if (blocked() || e.ctrlKey || !e.deltaY) return;
       e.preventDefault();
-      change(read() - Math.sign(e.deltaY) * (master ? 0.03 : step()));
+      if (!master && current.soundboard) {
+        enableSound();
+        stepDial(index, e.deltaY > 0);
+      } else change(read() - Math.sign(e.deltaY) * (master ? 0.03 : step()));
     },
     { passive: false },
   );
 }
-function stepDial(index) {
-  if (current?.source === "virtual" && !current.paused) command("switch", index + 1);
+function stepDial(index, back = false) {
+  if (current?.source === "virtual" && !current.paused) command("switch", index + 1, back ? "back" : null);
 }
 function positionText(r, pos) {
   if (r.role === "unused") return pos === "Left or Right" ? "Middle" : pos;
@@ -225,8 +231,9 @@ function paintPanel(s, previous) {
   s.rotaries.forEach((r, i) => {
     const node = $("#" + r.id),
       knob = node.querySelector(".dial");
-    const role = r.role === "unused" ? "" : roleNames[r.role],
-      pos = positionText(r, s.positions[i]);
+    const role = s.soundboard ? ["Left", "Mid L", "Mid R", "Right"][i % 4]
+      : r.role === "unused" ? "" : roleNames[r.role],
+      pos = s.soundboard ? "Stop " + (1 + Math.round(3 * r.value)) : positionText(r, s.positions[i]);
     if (watch) return paintChannel(node, knob, s, i);
     if (previous?.source === "watch" || previous?.rotaries[i].detents !== r.detents)
       knob.querySelector(".scale").innerHTML = tickmarks(r.detents);
