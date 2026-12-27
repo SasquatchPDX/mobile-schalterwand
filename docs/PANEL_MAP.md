@@ -2,7 +2,7 @@
 
 ## Lamp rhythms and Pi gain · 27 December 2026
 
-The service now runs with 0.60 gain, a quarter-second initial ramp and linked stereo peak limiting at 0.20. The hardware mixer was left unchanged. The live journal recorded a non-silent block on R05, followed by an R01 turn in the local usage log. Both dials pan fully left. R04 is a full-right check. The controller confirmed the first eight paired pulses and subsequent idle states, including all eight channels at different repetition rates. The focused host suite passed 25 tests.
+The operator heard quiet audio at 0.60 gain and requested 0.95. The service now runs with 0.95 gain, a quarter-second initial ramp and linked stereo peak limiting at 0.20. The hardware mixer was left unchanged. The live journal recorded a non-silent block on R05, followed by an R01 turn in the local usage log. Both dials pan fully left. R04 is a full-right check. The controller confirmed the first eight paired pulses and subsequent idle states, including all eight channels at different repetition rates. The focused host suite passed 25 tests.
 
 ## Paired lamp update · 27 December 2026
 

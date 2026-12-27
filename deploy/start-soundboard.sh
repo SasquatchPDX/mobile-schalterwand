@@ -8,7 +8,7 @@ while ! test -d /proc/asound/Headphones ||
       ! /usr/bin/python3 -B -c 'from hardware.uno import find_uno; find_uno()' 2>/dev/null; do
     sleep 2
 done
-set -- --pi-jack --gain 0.60 --confirm-isolated
+set -- --pi-jack --gain 0.95 --confirm-isolated
 if test -f random-lamps-approved; then
     serial=$(cat random-lamps-approved)
     set -- "$@" --lamp-serial "$serial" --confirm-lamp-pulses --random-lamps

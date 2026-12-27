@@ -12,7 +12,7 @@ from audio.soundboard import RATE, load
 
 class Stereo:
     def __init__(self, clips, gain, swap=False, *, pi_output=False):
-        maximum = .60 if pi_output else .20
+        maximum = .95 if pi_output else .20
         if not 0 < gain <= maximum:
             raise ValueError(f"Choose a gain above zero and at most {maximum:.2f}")
         self.clips = clips
