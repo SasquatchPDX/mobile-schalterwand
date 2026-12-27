@@ -1,5 +1,11 @@
 # Panel inventory and verification
 
+## Paired lamp update · 27 December 2026
+
+The operator saw the original single pulses and confirmed support for two lamps together. The Uno now runs the pair build (5,238 bytes verified, HEX SHA-256 `ac2a9dcb85468949eb13e458f9f80f283d0ed2d8dd9c462c06462a20629380f7`). The emulator measured 248.82 ms with both bits together. The Pi received eight pair acknowledgements and subsequent idle reports, covering every lamp twice in about 13 seconds. All 20 focused lamp and Pi playback tests passed.
+
+The service uses 0.16 software gain on the stereo headphone jack after the operator reported silence at 0.06. The Pi logged eight dial actions and had an unmuted output. The first non-silent block sent to the player is logged once per session. Speaker output needs a listener to confirm it.
+
 ## Live Sound Board · 27 December 2026
 
 The owner approved the firmware update and panel startup for one pulse at a time. The Uno matched both original backups over all 32,768 bytes before installation. The waiting build in [UNO.md](UNO.md) was written and verified twice (5,046 bytes, HEX SHA-256 `d5857598d580fa3be64184a4070ca236d95fbef5eeb53451271966702785f6c4`). The emulator checked startup lockout, 14 complete snapshots, a switch change, a 249.2 ms pulse and rejection of fast repeats and steady lighting.

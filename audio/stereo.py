@@ -87,12 +87,16 @@ class PiJack:
         # Prime three periods, then pace at 10 ms. Never fill a large OS
         # pipe with stale audio or try to catch up after a long suspension.
         due = time.monotonic() - .02
+        reported_signal = False
         try:
             while not self.stop.is_set():
                 self.mixer.fill(block, frames, None, None)
                 data = (block * 32767).astype("<i2").tobytes()
                 if self.process.stdin.write(data) != len(data):
                     return
+                if not reported_signal and np.max(np.abs(block)) > .005:
+                    reported_signal = True
+                    print("Sound Board sent non-silent stereo samples to the Pi jack.", flush=True)
                 self.progress = time.monotonic()
                 due = max(due + frames / RATE, self.progress - .02)
                 self.stop.wait(max(0, due - self.progress))

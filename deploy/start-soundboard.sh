@@ -8,8 +8,12 @@ while ! test -d /proc/asound/Headphones ||
       ! /usr/bin/python3 -B -c 'from hardware.uno import find_uno; find_uno()' 2>/dev/null; do
     sleep 2
 done
-set -- --pi-jack --confirm-isolated
+set -- --pi-jack --gain 0.16 --confirm-isolated
 if test -f random-lamps-approved; then
-    set -- "$@" --lamp-serial "$(cat random-lamps-approved)" --confirm-lamp-pulses --random-lamps
+    serial=$(cat random-lamps-approved)
+    set -- "$@" --lamp-serial "$serial" --confirm-lamp-pulses --random-lamps
+    if test -f lamp-pairs-approved && test "$(cat lamp-pairs-approved)" = "$serial"; then
+        set -- "$@" --lamp-pairs
+    fi
 fi
 exec /usr/bin/python3 -B -u app.py soundboard "$@"

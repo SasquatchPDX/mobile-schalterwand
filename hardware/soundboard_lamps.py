@@ -13,7 +13,7 @@ class ClickLamps:
     The firmware ends pulses after 250 ms, including when the host disconnects.
     Never queue delayed flashes or retransmit an unacknowledged pulse.
     """
-    def __init__(self, link, clock=time.monotonic, *, random_lamps=False):
+    def __init__(self, link, clock=time.monotonic, *, random_lamps=False, lamp_pairs=False):
         self.link = link
         self.link.write_timeout = .1
         self.channels = front_order()
@@ -23,7 +23,8 @@ class ClickLamps:
         self.deadline = clock() + 9
         self.next_start = 0
         self.random_lamps = random_lamps
-        self.random_start = 0
+        self.lamp_pairs = lamp_pairs
+        self.remaining = []
         self.channel = None
         self.completed = 0
 
@@ -54,7 +55,7 @@ class ClickLamps:
             # the pulse was sent. It cannot acknowledge or extend the request.
             if match and match[2] == b"1" and match[1].decode("ascii") == self.idle:
                 return
-            if line != f"UD1 OK {self.channel} P".encode():
+            if line != f"UD1 OK {self.targets} P".encode():
                 raise ConnectionError(f"Unexpected UD1 pulse reply: {line!r}")
             self.phase = "pulse"
             return
@@ -66,8 +67,10 @@ class ClickLamps:
                 raise ConnectionError("Expected idle UD1 scanner with enabled lamp channels.")
             self.idle = modes
         if self.phase == "pulse":
-            i = self.channel - 1
-            if modes != self.idle[:i] + "P" + self.idle[i+1:]:
+            expected = list(self.idle)
+            for n in self.pulsing:
+                expected[n - 1] = "P"
+            if modes != "".join(expected):
                 raise ConnectionError("UD1 did not confirm the requested lamp pulse.")
             self.phase = "return to idle"
             return
@@ -75,8 +78,8 @@ class ClickLamps:
             raise ConnectionError("UD1 lamp state changed or did not return to idle.")
         if self.phase == "return to idle":
             self.completed += 1
-            if self.completed <= 5:
-                print(f"UD1 confirmed pulse and return to idle on channel {self.channel}", flush=True)
+            if self.completed <= 8:
+                print(f"UD1 confirmed pulse and return to idle on {self.targets}", flush=True)
         self.phase = "idle"
         self.deadline = self.clock() + 1.5
 
@@ -91,20 +94,33 @@ class ClickLamps:
     def tick(self):
         """Called after dial changes on fresh scanner frames only."""
         self.check()
-        if not self.random_lamps or self.phase != "idle" or self.clock() < self.random_start:
+        if not self.random_lamps or self.phase != "idle" or self.clock() < self.next_start:
             return
-        enabled = [n for n in self.channels if self.idle[n - 1] == "0"]
-        choices = [n for n in enabled if n != self.channel]
-        self._pulse(random.choice(choices or enabled))
+        self._pulse(self._pick())
+
+    def _pick(self, exclude=None):
+        if not self.remaining:
+            self.remaining = [n for n in self.channels if self.idle[n - 1] == "0"]
+            random.shuffle(self.remaining)
+            if self.remaining[-1] == self.channel:
+                self.remaining[0], self.remaining[-1] = self.remaining[-1], self.remaining[0]
+        if exclude in self.remaining:
+            self.remaining.remove(exclude)
+        return self.remaining.pop()
 
     def _pulse(self, channel):
         self.channel = channel
-        command = f"UD1 PULSE {self.channel}\n".encode("ascii")
+        if channel in self.remaining:
+            self.remaining.remove(channel)
+        self.pulsing = [channel]
+        if self.lamp_pairs and self.idle.count("0") >= 2:
+            self.pulsing.append(self._pick(exclude=channel))
+        self.targets = " ".join(map(str, self.pulsing))
+        verb = "PAIR" if len(self.pulsing) == 2 else "PULSE"
+        command = f"UD1 {verb} {self.targets}\n".encode("ascii")
         self.phase = "ack"
         if self.link.write(command) != len(command):
             raise ConnectionError("Incomplete UD1 pulse command. Check lamp state.")
         self.deadline = self.clock() + 1
-        self.next_start = self.clock() + 1.6
-        if self.random_lamps:
-            # Allow for one 50 ms scanner report before the two-second mark.
-            self.random_start = self.next_start + random.uniform(0, .34)
+        # Leave USB scheduling margin above the pair firmware's 1600 ms limit.
+        self.next_start = self.clock() + (1.62 if self.lamp_pairs else 1.6)

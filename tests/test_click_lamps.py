@@ -1,6 +1,6 @@
 """Synthetic UD1 traffic only. No USB device is opened."""
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, call
 
 from hardware.panel import Reports
 from hardware.soundboard_lamps import ClickLamps
@@ -79,8 +79,7 @@ class ClickLampTests(unittest.TestCase):
             lamps.tick()
         self.link.write.assert_not_called()
 
-    @patch("hardware.soundboard_lamps.random.uniform", return_value=.34)
-    def test_click_priority_and_idle_pulses_do_not_queue(self, delay):
+    def test_click_priority_and_idle_pulses_do_not_queue(self):
         lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True)
         idle = b"UD1 STATE 0------0 1 0000"
         lamps.receive(idle)
@@ -91,16 +90,33 @@ class ClickLampTests(unittest.TestCase):
         lamps.receive(b"UD1 STATE 0------P 1 0100")
         self.now = .5
         lamps.receive(idle)
-        self.now = 1.93
+        self.now = 1.59
         lamps.tick()
         self.link.write.assert_called_once()
-        self.now = 1.95
+        self.now = 1.6
         lamps.tick()
         lamps.tick()
         self.assertEqual(self.link.write.call_args_list,
                          [call(b"UD1 PULSE 8\n"), call(b"UD1 PULSE 1\n")])
         self.assertEqual(lamps.completed, 1)
-        delay.assert_called_with(0, .34)
+
+    def test_all_eight_lamps_per_idle_round(self):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True)
+        lamps.receive(IDLE)
+        sequence = []
+        for _ in range(16):
+            lamps.tick()
+            channel = lamps.channel
+            sequence.append(channel)
+            lamps.receive(f"UD1 OK {channel} P".encode())
+            modes = "0" * (channel - 1) + "P" + "0" * (8 - channel)
+            lamps.receive(f"UD1 STATE {modes} 1 0000".encode())
+            self.now += .5
+            lamps.receive(IDLE)
+            self.now = lamps.next_start
+        self.assertEqual(len(set(sequence[:8])), 8)
+        self.assertEqual(len(set(sequence[8:])), 8)
+        self.assertNotEqual(sequence[7], sequence[8])
 
     def test_single_enabled_channel_and_lost_ack(self):
         lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True)
@@ -110,6 +126,29 @@ class ClickLampTests(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             lamps.tick()
         self.link.write.assert_called_once_with(b"UD1 PULSE 4\n")
+
+    def test_paired_round_and_dial_override(self):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True, lamp_pairs=True)
+        lamps.receive(IDLE)
+        seen = []
+        for _ in range(4):
+            lamps.tick()
+            a, b = lamps.pulsing
+            seen.extend([a, b])
+            self.link.write.assert_called_with(f"UD1 PAIR {a} {b}\n".encode())
+            lamps.receive(f"UD1 OK {a} {b} P".encode())
+            modes = "".join("P" if n in (a, b) else "0" for n in range(1, 9))
+            lamps.receive(f"UD1 STATE {modes} 1 0000".encode())
+            self.now += .5
+            lamps.receive(IDLE)
+            self.now = lamps.next_start
+        self.assertEqual(sorted(seen), list(range(1, 9)))
+        lamps.click("R01")
+        self.assertEqual(lamps.pulsing[0], 8)
+        self.assertNotEqual(lamps.pulsing[1], 8)
+        lamps.receive(f"UD1 OK {lamps.targets} P".encode())
+        with self.assertRaises(ConnectionError):
+            lamps.receive(LEFT)
 
     def test_refuse_non_scanning_uninitialized_active_or_locked_panel(self):
         for line in (b"UD1 STATE 00000000 0 0000", b"UD1 STATE ???????? 1 0000",

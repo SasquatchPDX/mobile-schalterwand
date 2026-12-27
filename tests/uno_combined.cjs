@@ -28,7 +28,7 @@ spi.onTransfer = b => {
 };
 
 const drives = [0x8000, 4, 2, 0x1000, 0x4000, 0x2000];
-const lamp = 0x000400; // Channel 8, front L01, R2 bit 2.
+const pair = 0x000400 | 0x000800; // Channels 8 and 7, front L01 and L02.
 const scanMs = 200; // Time the last byte of UD1 SCAN enters the emulated UART.
 const edges = [], scans = [];
 latch.addListener((value, old) => {
@@ -36,8 +36,9 @@ latch.addListener((value, old) => {
   assert.ok(cpu.cycles >= scanMs * 16000, 'Bus latched before UD1 SCAN');
   assert.equal(transfers, 3);
   transfers = 0;
-  const drive = register & ~lamp;
-  const lit = !!(register & lamp);
+  const drive = register & ~pair;
+  const lit = (register & pair) === pair;
+  assert.equal(register & pair, lit ? pair : 0, 'L01 and L02 must change together');
   assert.ok(drive === 0 || drives.includes(drive), 'Unexpected output bits');
   if (scans.at(-1) !== drive) scans.push(drive);
   if (edges.at(-1)?.lit !== lit) edges.push({lit, drive, ms: cpu.cycles / 16000});
@@ -51,7 +52,7 @@ latch.addListener((value, old) => {
 // Every channel must be locked before SCAN. Pulse during the first drive of scan two.
 const commands = [
   ...Array.from({length: 8}, (_, i) => [20 * (i + 1), 'UD1 PULSE ' + (i + 1) + '\n']),
-  [scanMs - 4, 'UD1 SCAN\n'], [scanMs + 474, 'UD1 PULSE 8\n'],
+  [scanMs - 4, 'UD1 SCAN\n'], [scanMs + 474, 'UD1 PAIR 8 7\n'],
   [scanMs + 550, 'UD1 PULSE 2\n'], [scanMs + 785, 'UD1 ON 1\n'],
 ];
 let sent = 0;
@@ -77,12 +78,12 @@ const lines = output.split('\r\n');
 const replies = lines.filter(s => s.startsWith('UD1 '));
 assert.match(lines[0], /^UD1 STATE [?]{8} 0 [01]{4}$/);
 assert.deepEqual(replies.filter(s => /^UD1 (OK|ERR)/.test(s)),
-  [...Array(8).fill('UD1 ERR LOCKED'), 'UD1 OK SCAN', 'UD1 OK 8 P', 'UD1 ERR RATE', 'UD1 ERR LOCKED']);
+  [...Array(8).fill('UD1 ERR LOCKED'), 'UD1 OK SCAN', 'UD1 OK 8 7 P', 'UD1 ERR RATE', 'UD1 ERR LOCKED']);
 const scan = lines.indexOf('UD1 OK SCAN');
 assert.ok(!lines.slice(0, scan).some(line => line.startsWith('SW')));
 assert.match(lines[scan + 1], /^UD1 STATE 00000000 1 [01]{4}$/);
-const ack = replies.indexOf('UD1 OK 8 P');
-assert.match(replies[ack + 1], /^UD1 STATE 0000000P 1 [01]{4}$/);
+const ack = replies.indexOf('UD1 OK 8 7 P');
+assert.match(replies[ack + 1], /^UD1 STATE 000000PP 1 [01]{4}$/);
 assert.ok(replies.slice(ack + 2).some(s => /^UD1 STATE 00000000 1 [01]{4}$/.test(s)));
 const switches = lines.filter(s => s.startsWith('SW'));
 const frames = Math.floor(switches.length / 12);
@@ -91,4 +92,4 @@ const row = Array.from({length: 12}, (_, i) => 'SW' + (i + 1) + ': Up');
 assert.deepEqual(switches.slice(0, 12), row);
 row[0] = 'SW1: Down';
 assert.deepEqual(switches.slice((frames - 1) * 12, frames * 12), row);
-console.log(`Combined UD1 passed: ${frames} snapshots, SW1 change, ${duration.toFixed(2)} ms L01 pulse, RATE and LOCKED.`);
+console.log(`Combined UD1 passed: ${frames} snapshots, SW1 change, ${duration.toFixed(2)} ms L01 + L02 pulse, RATE and LOCKED.`);

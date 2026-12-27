@@ -11,7 +11,7 @@ The two files in the local release are separate Uno application images. Neither 
 | UD1-switches-tested.hex | 12 physical selectors, lamp bits zero | `4e0a89dda3456104de0c051bf746fa5d996dea9027c8b144613b0cf3c3ba2342` |
 | UD1-pulses-tested.hex | One supervised 250 ms lamp pulse at a time, no scanning | `723d08d9ac1d70ae7ef8a8bcc1cf44b6c2f47763cea6a6992530e55cfa603075` |
 
-The pulse image predates the scanner timing change. The project Uno now runs the fourth build below, installed on 27 December with owner approval. Keep the original backup, verify the USB identity and obtain owner confirmation before operating another panel. The legacy program does not implement UD1.
+The pulse image predates the scanner timing change. The waiting build was installed on 27 December with owner approval. The owner verified the two-lamp load on this panel. Keep the original backup, verify the USB identity and obtain owner confirmation before operating another panel. The legacy program does not implement UD1.
 
 ## Build without uploading
 
@@ -22,9 +22,10 @@ arduino-cli compile --fqbn arduino:avr:uno --output-dir dist/passive firmware/un
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DUD_SCAN=1" --output-dir dist/scan firmware/unter_druck
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DUD_CHANNELS=255" --output-dir dist/pulses firmware/unter_druck
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DUD_SCAN=1 -DUD_CHANNELS=255 -DUD_RUN=0 -DUD_WAIT=1" --output-dir dist/wait firmware/unter_druck
+arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DUD_SCAN=1 -DUD_CHANNELS=255 -DUD_RUN=0 -DUD_WAIT=1 -DUD_PAIR=1" --output-dir dist/pairs firmware/unter_druck
 ```
 
-The fourth build waits for an explicit scan request after reset. It reports `UD1 STATE ???????? 0 0000` with the last four bits varying by input. Sound Board sends `UD1 SCAN` only after observing that waiting state on the exact `--lamp-serial` device with `--confirm-isolated` and `--confirm-lamp-pulses`. The Pi service supplies these options only with [both approval files](INSTALL.md#pi-4-usb-c-and-standalone-startup).
+The fourth and fifth builds wait for an explicit scan request after reset. They report `UD1 STATE ???????? 0 0000` with the last four bits varying by input. Sound Board sends `UD1 SCAN` only after observing that waiting state on the exact `--lamp-serial` device with `--confirm-isolated` and `--confirm-lamp-pulses`. Only the fifth build enables `PAIR`. The Pi service requires [both startup approvals plus a matching lamp-pairs-approved file](INSTALL.md#pi-4-usb-c-and-standalone-startup) for paired operation.
 
 UD_CHANNELS is an eight-bit allowlist in controller order. Bit 0 enables channel 1, the far right lamp. UD_SCAN drives one matrix line at a time. It holds each drive for 20 ms after 50 ms at rest. The BL inputs stay high impedance. The software accepts only a high sustained across the sample window. The full cycle is about 420 ms. Do not equate repeated USB frames with independent scans. UD_TIMING is a service-only diagnostic that replaces reporting with timing traces.
 
@@ -43,7 +44,7 @@ The first command reads status. The bench console accepts FRONT 1 through FRONT 
 
 Use Watch board separately for receive-only diagnostics. Only one program should own the port. Blackout and Watch board never send lamp commands.
 
-[Sound Board](INSTALL.md#sound-board) defaults to receive-only. After scanning starts, the host waits for idle outputs and skips disabled channels. With `--random-lamps`, one 250 ms pulse starts about every 1.6–2 seconds. Random selection avoids immediate repeats where possible. Clicks take priority under the same 1.6-second cooldown. The host checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session.
+[Sound Board](INSTALL.md#sound-board) defaults to receive-only. After scanning starts, the host waits for idle outputs and skips disabled channels. With `--random-lamps --lamp-pairs`, the host pulses two lamps together every 1.6 seconds, shuffling all eight across four idle pairs. A click takes priority when the cooldown allows, pairing the dial’s mapped lamp with a random second lamp. The host checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session.
 
 ## Wire protocol
 
@@ -55,6 +56,7 @@ Use Watch board separately for receive-only diagnostics. Only one program should
 | `UD1 STATUS` | Read commanded lamp states, scanner flag and raw BL inputs |
 | `UD1 STOP` | Clear lamps, initializing the bus if enabled. Scanning continues when configured |
 | `UD1 PULSE 8` | Pulse front lamp L01 for 250 ms. Start spacing is at least 1.5 s |
+| `UD1 PAIR 8 7` | Requires `UD_PAIR=1` and two distinct enabled channels. Send LF only. Front lamps L01 and L02 pulse together for 250 ms. The reply is `UD1 OK 8 7 P` then `UD1 STATE 000000PP 1 xxxx`, where each x is a BL input bit. |
 | `UD1 OFF 8` | Cancel one channel |
 | `UD1 ON 8`, `UD1 BLINK 8` | Run mode only. Refresh within 2.5 s or the channel expires. Blink alternates every 800 ms |
 

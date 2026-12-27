@@ -16,6 +16,10 @@
 #ifndef UD_WAIT
 #define UD_WAIT 0
 #endif
+#ifndef UD_PAIR
+#define UD_PAIR 0
+#endif
+static_assert(!UD_PAIR || (UD_WAIT && UD_CHANNELS == 255), "Pairs require the commissioned waiting build");
 static_assert(!UD_WAIT || (UD_SCAN && !UD_TIMING && !UD_RUN), "Wait mode requires pulse-only scanner");
 static_assert(!UD_TIMING || (UD_SCAN && !UD_CHANNELS), "Timing mode requires scanner only");
 static_assert(UD_CHANNELS >= 0 && UD_CHANNELS <= 255, "Bad channel mask");
@@ -230,15 +234,17 @@ void executeLine(uint32_t now) {
     statusLine();
     return;
   }
-  // Match a complete verb and exactly one decimal digit. No prefix commands.
+  // Only the commissioned pair build accepts two simultaneous pulse channels.
+  const bool pair = UD_PAIR && lengthUsed == 12 && !strncmp(commandLine, "UD1 PAIR ", 9)
+                    && commandLine[9] >= '1' && commandLine[9] <= '8' && commandLine[10] == ' ';
   const char digit = commandLine[lengthUsed - 1];
   commandLine[lengthUsed - 1] = 0;
-  char mode = 0;
+  char mode = pair ? 'P' : 0;
   if (!strcmp(commandLine, "UD1 PULSE ")) mode = 'P';
   if (!strcmp(commandLine, "UD1 OFF ")) mode = '0';
   if (!strcmp(commandLine, "UD1 ON ")) mode = '1';
   if (!strcmp(commandLine, "UD1 BLINK ")) mode = 'B';
-  if (!mode || digit < '1' || digit > '8') {
+  if (!mode || digit < '1' || digit > '8' || (pair && digit == commandLine[9])) {
     Serial.println(F("UD1 ERR SYNTAX"));
     return;
   }
@@ -251,7 +257,7 @@ void executeLine(uint32_t now) {
     if (modes[i] == mode && mode != 'P') {
       refreshed[i] = now;
     } else {
-      if (startedOnce && now - lastStart < 1500) {
+      if (startedOnce && now - lastStart < (UD_PAIR ? 1600 : 1500)) {
         Serial.println(F("UD1 ERR RATE"));
         return;
       }
@@ -266,9 +272,18 @@ void executeLine(uint32_t now) {
       lastStart = started[i] = refreshed[i] = now;
     }
   }
+  if (pair) {
+    const uint8_t other = commandLine[9] - '1';
+    modes[other] = 'P';
+    started[other] = refreshed[other] = now;
+  }
   modes[i] = mode;
   serviceLamps(now);
   Serial.print(F("UD1 OK "));
+  if (pair) {
+    Serial.write(commandLine[9]);
+    Serial.write(' ');
+  }
   Serial.write(digit);
   Serial.write(' ');
   Serial.println(mode);
