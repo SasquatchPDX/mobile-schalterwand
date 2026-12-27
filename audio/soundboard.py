@@ -12,6 +12,7 @@ CACHE = ROOT / "audio/.cache/soundboard"
 RATE = 48000
 TARGET_LUFS = -16
 RENDER_VERSION = "mono48-lufs16-v1"
+CLOCK_FOLDER = "uhrzeitATthe right timr"
 
 
 def _process(data, filters, *output):
@@ -106,16 +107,35 @@ def prepare(sources=SOURCES, cache=CACHE):
     return library(cache)
 
 
-def library(cache=CACHE):
+def library(cache=CACHE, *, hours=None, ids=None):
+    """Return only dial samples. Keep original one-based CSV numbering via ids."""
     index = cache / "index.json"
     if not index.is_file():
         return []
     files = []
-    for name in dict.fromkeys(json.loads(index.read_text(encoding="utf-8")).values()):
+    entries = json.loads(index.read_text(encoding="utf-8"))
+    reserved = {}
+    for source, name in entries.items():
+        folder, _, filename = source.partition("/")
+        if folder.casefold() == CLOCK_FOLDER.casefold():
+            reserved[filename.lower()] = name
+    clock_files = set(reserved.values())
+    valid = {}
+    for name in dict.fromkeys(entries.values()):
         path = cache / name
         if (path.parent == cache and path.suffix == ".wav" and path.is_file()
                 and path.resolve().parent == cache.resolve()):
+            valid[name] = path
+            if name in clock_files:
+                continue
+            if ids is not None:
+                ids.append(len(valid) - 1)
             files.append(path)
+    if hours is not None:
+        for hour in range(24):
+            name = reserved.get(f"{hour:02}.mp3")
+            if name in valid:
+                hours[hour] = valid[name]
     return files
 
 
@@ -129,4 +149,6 @@ def load(path):
 
 
 if __name__ == "__main__":
-    print(f"Prepared {len(prepare())} distinct clips without playback.")
+    prepare()
+    hours = {}
+    print(f"Prepared {len(library(hours=hours))} dial sounds and {len(hours)} hourly announcements.")

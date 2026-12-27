@@ -34,6 +34,39 @@ def preferences(url, data=None, **headers):
 
 
 class SimulatorSoundTests(unittest.TestCase):
+    def test_hourly_clip_is_separate_and_only_announced_in_active_sound_board(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)
+            midnight = path / "midnight.wav"
+            midnight.write_bytes(b"midnight")
+
+            def clips(*, hours, ids):
+                hours[0] = midnight
+                ids.extend([7, 42])
+                return [path / "left.wav", path / "right.wav"]
+
+            with patch("simulator.server.library", side_effect=clips), \
+                    patch("simulator.server.HourlyClock") as clock, \
+                    patch("simulator.server.Usage") as usage, serving(path / "prefs") as url:
+                board = url.removesuffix("preferences") + "board"
+                clock.return_value.due.side_effect = [0, None, 0, None, 0, None, 0]
+                self.assertNotIn("hour", preferences(board, dict(action="poll")))
+                state = preferences(board, dict(action="soundboard", value=True))
+                self.assertEqual(state["samples"], 2)
+                self.assertNotIn("hour", state)
+                hit = preferences(board, dict(action="switch", value=1))
+                self.assertEqual(hit["hour"], 0)
+                self.assertEqual(usage.return_value.record.call_args.args[1]["clip"],
+                                 [7, 42][hit["trigger"]["clip"]])
+                for action in ("poll", "pause", "pause", "link"):
+                    self.assertNotIn("hour", preferences(board, dict(action=action)))
+                with urlopen(url.removesuffix("preferences") + "hour/0.wav", timeout=5) as reply:
+                    self.assertEqual(reply.read(), b"midnight")
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(url.removesuffix("preferences") + "sample/2.wav", timeout=5)
+                self.assertEqual(error.exception.code, 404)
+                error.exception.close()
+
     def test_jack_tone_is_faded_isolated_and_limited(self):
         for selected, channel in enumerate(("SPK_L", "SPK_R")):
             raw = samples(channel, 100)

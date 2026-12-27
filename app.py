@@ -142,12 +142,15 @@ def sound_board(args):
     if args.mock and not sys.stdin.isatty():
         raise ValueError("Use an interactive terminal for Sound Board keyboard input.")
     from audio import stereo, soundboard
-    from core.soundboard import Clicks, SoundBoard
+    from core.soundboard import Clicks, HourlyClock, SoundBoard
     from core.usage import Usage
     from hardware.soundboard_lamps import ClickLamps
 
-    files = soundboard.library()
+    hours, ids = {}, []
+    files = soundboard.library(hours=hours, ids=ids)
     board = SoundBoard(len(files))
+    clock = HourlyClock()
+    announcements = {h: soundboard.load(path) for h, path in hours.items()}
     clicks = Clicks()
     if args.device is None and args.pi_jack:
         mixer, output = stereo.pi_jack(files, .06 if args.gain is None else args.gain, args.swap)
@@ -173,7 +176,7 @@ def sound_board(args):
                                    lamp_chase=args.lamp_chase, lamp_burst=args.lamp_burst)
             panel = Stream(link, lamps.receive if lamps else None)
             print(f"Waiting for SW1–SW12 reports on {device.device}.")
-        print(f"Sound Board · {len(files)} clips · M mute, Q stop", flush=True)
+        print(f"Sound Board · {len(files)} dial sounds · {len(hours)} hourly announcements · M mute, Q stop", flush=True)
         while output.active:
             if settings:
                 settings.poll(mixer)
@@ -183,6 +186,10 @@ def sound_board(args):
             if command == "m":
                 mixer.muted = not mixer.muted
                 print("Muted" if mixer.muted else "Sound on", flush=True)
+            hour = clock.due()
+            if hour in announcements and not mixer.muted:
+                mixer.announcements.append(announcements[hour])
+                print(f"Hourly announcement {hour:02}.mp3 at {time.strftime('%F %T %Z')}", flush=True)
             if args.mock:
                 changes = [f"R{keys.index(command)+1:02}"] if command and command in keys else []
             else:
@@ -196,7 +203,7 @@ def sound_board(args):
                     mixer.events.append(hit)
                 if lamps:
                     lamps.click(dial)
-                usage.record(dial, hit)
+                usage.record(dial, dict(hit, clip=ids[hit["clip"]]) if hit and ids else hit)
             if lamps and frame and clicks.stable:
                 lamps.tick()
             time.sleep(.005)

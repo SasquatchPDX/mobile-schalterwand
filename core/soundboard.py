@@ -2,12 +2,29 @@
 import json
 from pathlib import Path
 import random
+import time
 
 from hardware.uno import POSITIONS
 
 # Faceplate x coordinates from simulator/static/instruments.js.
 SPEAKERS = (104, 522)
 DIALS = (104, 250, 378, 522, 104, 250, 378, 522, 104, 178, 454, 522)
+
+
+class HourlyClock:
+    """Use local civil time. Never catch up a missed hour on a late start."""
+    def __init__(self):
+        self.last = None
+
+    def due(self, timestamp=None):
+        local = time.localtime(timestamp)
+        if local.tm_min or local.tm_sec >= 5:
+            return None
+        key = (local.tm_year, local.tm_yday, local.tm_hour, local.tm_isdst)
+        if self.last == key:
+            return None
+        self.last = key
+        return local.tm_hour
 
 
 def lamp_for(dial):

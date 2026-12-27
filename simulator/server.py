@@ -12,6 +12,7 @@ import webbrowser
 
 from audio.player import prepare
 from audio.soundboard import library
+from core.soundboard import HourlyClock
 from core.usage import Usage
 from simulator import jack
 from simulator.board import Board, simulator_lines
@@ -69,7 +70,10 @@ def save_audio(path, data):
 class Console(ThreadingHTTPServer):
     def __init__(self, port=0, *, preferences=None, allow_panel=False, pi_jack=False):
         super().__init__(("127.0.0.1", port), Handler)
-        self.samples = library()
+        self.hours = {}
+        self.clip_ids = []
+        self.samples = library(hours=self.hours, ids=self.clip_ids)
+        self.clock = HourlyClock()
         self.usage = Usage("simulator")
         self.board = PanelSession(Board(samples=len(self.samples)), allowed=allow_panel)
         self.origin = f"http://127.0.0.1:{self.server_port}"
@@ -113,11 +117,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return self.send_error(403)
-        clip = re.fullmatch(r"/sample/([0-9]{1,6})\.wav", self.path)
-        if clip and int(clip[1]) < len(self.server.samples):
+        clip = re.fullmatch(r"/(sample|hour)/([0-9]{1,6})\.wav", self.path)
+        if clip:
+            files = self.server.hours if clip[1] == "hour" else self.server.samples
             try:
-                body = self.server.samples[int(clip[1])].read_bytes()
-            except OSError:
+                body = files[int(clip[2])].read_bytes()
+            except (OSError, KeyError, IndexError):
                 return self.send_error(404)
             return self.send(body, "audio/wav")
         if self.path == "/preferences":
@@ -192,8 +197,15 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.server.board.control(**command)
                     state = self.server.board.state()
-                    if state.get("trigger"):
-                        self.server.usage.record(state["trigger"]["dial"], state["trigger"])
+                    # Consume the clock on every poll so a missed hour never
+                    # starts playing when returning to Sound Board.
+                    hour = self.server.clock.due()
+                    if (hour in self.server.hours and state["soundboard"] and state["connected"]
+                            and not state["paused"] and state["source"] == "virtual"):
+                        state["hour"] = hour
+                    if hit := state.get("trigger"):
+                        original = self.server.clip_ids[hit["clip"]]
+                        self.server.usage.record(hit["dial"], dict(hit, clip=original))
                     state["piJack"] = self.server.pi_jack
         except (ValueError, TypeError):
             return self.send_error(400)

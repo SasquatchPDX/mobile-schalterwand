@@ -82,7 +82,7 @@ window.BoardAudio = class BoardAudio {
       // Restart only its current line, at the new level, after a knob drag.
       if (this.current?.utterance || this.speechTimer) this.deferSpeech(100);
     } else if (this.state) {
-      this.update({ ...this.state, events: [], trigger: null });
+      this.update({ ...this.state, events: [], trigger: null, hour: null });
     }
   }
 
@@ -94,7 +94,7 @@ window.BoardAudio = class BoardAudio {
       if (this.ctx === ctx) this.disable();
       throw error;
     }
-    if (this.ctx === ctx && this.state) this.update({ ...this.state, events: [], trigger: null });
+    if (this.ctx === ctx && this.state) this.update({ ...this.state, events: [], trigger: null, hour: null });
   }
 
   disable() {
@@ -150,7 +150,10 @@ window.BoardAudio = class BoardAudio {
 
   async sample({ dial, clip, pan }) {
     const ctx = this.ctx;
-    const old = this.samples.has(dial) ? dial : this.samples.size >= 4 ? this.samples.keys().next().value : null;
+    let old = this.samples.has(dial) ? dial : null;
+    if (!old && this.samples.size >= 4) {
+      old = [...this.samples.keys()].find((key) => key !== "hour");
+    }
     if (old) {
       this.stopSample(this.samples.get(old));
       this.samples.delete(old);
@@ -161,7 +164,8 @@ window.BoardAudio = class BoardAudio {
       if (this.samples.get(dial) === job) this.samples.delete(dial);
     };
     try {
-      const response = await fetch("/sample/" + clip + ".wav", { signal: job.abort.signal });
+      const path = dial === "hour" ? "/hour/" : "/sample/";
+      const response = await fetch(path + clip + ".wav", { signal: job.abort.signal });
       if (!response.ok) throw Error("Sample unavailable");
       const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
       if (job.abort.signal.aborted) return;
@@ -366,6 +370,9 @@ window.BoardAudio = class BoardAudio {
     const opening = !this.output;
     if (opening) this.start();
     if (state.soundboard) {
+      if (Number.isInteger(state.hour) && this.ctx.state === "running") {
+        this.sample({ dial: "hour", clip: state.hour, pan: 0 });
+      }
       if (state.trigger) this.sample(state.trigger);
       return;
     }

@@ -48,7 +48,7 @@ sudo systemctl restart unter-druck-soundboard.service
 
 The [waiting firmware](UNO.md#build-without-uploading) needs both files for automatic scanning. Receive-only startup cannot wake it.
 
-The standalone service uses `--pi-jack --gain 1.00 --swap`. The operator selected 100% in PipeWire for the Pi headphone jack. The Pi signal ramps up over the first second of audio. At full gain, the stereo mixer adds 4 dB before limiting peaks to 0.60, leaving headroom for the headphone mixer’s 4 dB boost. Start lower on another speaker system.
+The standalone service uses `--pi-jack --gain 1.00 --swap`. The operator selected 98% in PipeWire for the Pi headphone jack. The Pi signal ramps up over the first second of audio. At full gain, the stereo mixer adds 4 dB before limiting peaks to 0.60, leaving headroom for the headphone mixer’s 4 dB boost. Start lower on another speaker system.
 
 For live changes, edit `~/.config/unter-druck/soundboard.json` as the Pi operator. The installed settings are `{"gain":1.0,"swap":true}`. Set gain above 0 and at most 1, and set swap to true or false. The service checks twice a second. Changes take effect during playback. Invalid settings leave the last valid mix in place. Removing the file restores the launch settings. No reboot or service restart is needed.
 
@@ -79,7 +79,11 @@ sh run.sh simulator
 
 Select **Sound Board** in the browser. Version 0.3.1 pulses one nearby virtual lamp for 250 ms. Each pulse starts at least 1.6 seconds after the previous one. Faster changes still play audio. For native playback, use `sh run.sh devices`, then `sh run.sh --mock --device N` to test the keyboard. Use `sh run.sh --confirm-isolated --device N` only with the panel conditions below. The launcher installs no software.
 
-**Scenario 02** is free play. Each change picks a new clip from a shuffled deck. All clips, including the clock recordings, are dial sounds. Nothing plays on a timer. The deck plays through before repeating. The same dial replaces its previous clip. Up to four different dials can play together, with the oldest fading out on the fifth.
+**Scenario 02** is free play. The 34 dial clips play in shuffled order without repeating until the deck runs out. The same dial replaces its previous clip. Up to four different dials can play together, with the oldest fading out on the fifth.
+
+The entire `sounds/uhrzeitATthe right timr/` folder is reserved. At the top of each local hour, Sound Board plays the matching `00.mp3` through `23.mp3` from both speakers. The Pi lowers dial audio during announcements. Muted or missed hours are skipped. The files `2342.mp3` and `bvg.mp3` stay on disk but do not play. Usage logs keep the original clip numbers and exclude scheduled announcements.
+
+The Pi uses Europe/Berlin time. No battery-backed clock was detected. After an offline power loss, connect USB-C and run **Sync Pi Clock.cmd** on the project PC. This checks the pinned SSH host key and sets the Pi clock from Windows when network time is unsynchronized and the clocks differ by more than three seconds. No reboot is needed.
 
 Open **Board Simulator.cmd** and click **Sound Board** beside the mission number. Click any of the twelve dials or press **1234 / ASDF / ZXCV** for the three rows, left to right. **M** mutes and clears playback. **Reset** silences all clips. The stereo marker shows the latest dial’s position. The outer knobs play from one speaker and the inner knobs blend both channels using the faceplate coordinates. R10 and R11 pan farther out than R02 and R03.
 

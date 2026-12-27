@@ -57,6 +57,9 @@ class Stereo:
         self._level(gain)
         self.swap = swap
         self.events = deque(maxlen=12)
+        self.announcements = deque(maxlen=1)
+        self.voice = None
+        self.dial_level = 1.
         self.active = {}
         self.muted = False
         self.fade = np.linspace(1, 0, RATE // 200, dtype="f")[:, None]
@@ -79,6 +82,9 @@ class Stereo:
         if self.muted:
             self.events.clear()
             self.active.clear()
+            self.announcements.clear()
+            self.voice = None
+            self.dial_level = 1.
             return
         for _ in range(len(self.events)):
             event = self.events.popleft()
@@ -97,6 +103,20 @@ class Stereo:
                 del self.active[dial]
             else:
                 self.active[dial] = clip[n:], gains
+        # A separate centered voice cannot be evicted by rapid dial changes.
+        if self.announcements:
+            self.voice = self.announcements.popleft()
+        if self.voice is not None or self.dial_level < 1:
+            target = .20 if self.voice is not None else 1.
+            speed = .025 if self.voice is not None else .20
+            step = frames / (RATE * speed)
+            level = self.dial_level + max(-step, min(step, target - self.dial_level))
+            output *= np.linspace(self.dial_level, level, frames, dtype="f")[:, None]
+            self.dial_level = level
+            if self.voice is not None:
+                n = min(frames, len(self.voice))
+                output[:n] += self.voice[:n, None] * .70710678
+                self.voice = self.voice[n:] if n < len(self.voice) else None
         if self.swap:
             output[:] = output[:, ::-1].copy()
         output *= self.gain
