@@ -15,6 +15,22 @@ except ImportError:
 
 @unittest.skipIf(np is None, "Install NumPy to test Pi stereo output")
 class PiJackTests(unittest.TestCase):
+    def test_pi_higher_gain_ramps_and_limits_peaks(self):
+        mixer = Stereo([np.full(14400, .1, dtype="f"), np.ones(480, dtype="f")],
+                       .60, pi_output=True)
+        out = np.empty((480, 2), dtype="f")
+        mixer.events.append(dict(dial="R01", pan=-1, clip=0))
+        mixer.fill(out, 480, None, None)
+        self.assertAlmostEqual(out[0, 0], .016)
+        for _ in range(26):
+            mixer.fill(out, 480, None, None)
+        self.assertAlmostEqual(out[-1, 0], .060)
+        mixer.events.append(dict(dial="R01", pan=-1, clip=1))
+        mixer.fill(out, 480, None, None)
+        self.assertLessEqual(np.max(abs(out)), .200001)
+        with self.assertRaises(ValueError):
+            Stereo([], .61, pi_output=True)
+
     def setUp(self):
         self.proc = Mock()
         self.proc.poll.return_value = None

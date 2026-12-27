@@ -131,9 +131,10 @@ class ClickLampTests(unittest.TestCase):
         lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True, lamp_pairs=True)
         lamps.receive(IDLE)
         seen = []
-        for _ in range(4):
+        for _ in range(24):
             lamps.tick()
             a, b = lamps.pulsing
+            self.assertNotEqual(a, b)
             seen.extend([a, b])
             self.link.write.assert_called_with(f"UD1 PAIR {a} {b}\n".encode())
             lamps.receive(f"UD1 OK {a} {b} P".encode())
@@ -142,7 +143,7 @@ class ClickLampTests(unittest.TestCase):
             self.now += .5
             lamps.receive(IDLE)
             self.now = lamps.next_start
-        self.assertEqual(sorted(seen), list(range(1, 9)))
+        self.assertEqual(sorted(seen.count(n) for n in range(1, 9)), [3, 3, 4, 4, 6, 8, 8, 12])
         lamps.click("R01")
         self.assertEqual(lamps.pulsing[0], 8)
         self.assertNotEqual(lamps.pulsing[1], 8)

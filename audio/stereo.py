@@ -11,11 +11,13 @@ from audio.soundboard import RATE, load
 
 
 class Stereo:
-    def __init__(self, clips, gain, swap=False):
-        if not 0 < gain <= .20:
-            raise ValueError("Choose a gain above zero and at most 0.20")
+    def __init__(self, clips, gain, swap=False, *, pi_output=False):
+        maximum = .60 if pi_output else .20
+        if not 0 < gain <= maximum:
+            raise ValueError(f"Choose a gain above zero and at most {maximum:.2f}")
         self.clips = clips
         self.gain = gain
+        self.ramp = np.linspace(.16, gain, RATE // 4, dtype="f") if gain > .20 else None
         self.swap = swap
         self.events = deque(maxlen=12)
         self.active = {}
@@ -45,8 +47,18 @@ class Stereo:
                 del self.active[dial]
             else:
                 self.active[dial] = clip[n:], gains
-        np.clip(output, -1, 1, out=output)
         output *= self.gain
+        if self.gain > .20:
+            if self.ramp is not None and np.any(output):
+                n = min(len(self.ramp), frames)
+                output[:n] *= self.ramp[:n, None] / self.gain
+                self.ramp = self.ramp[n:] if n < len(self.ramp) else None
+            # Linked soft limiting keeps stereo balance and the 0.20 peak ceiling.
+            peaks = np.max(np.abs(output), axis=1, keepdims=True)
+            excess = np.maximum(peaks - .15, 0)
+            output *= (.15 + .05 * np.tanh(excess / .05)) / np.maximum(peaks, .15)
+        else:
+            np.clip(output, -self.gain, self.gain, out=output)
 
 
 def stream(files, device, gain, swap):
@@ -119,5 +131,5 @@ class PiJack:
 
 
 def pi_jack(files, gain, swap):
-    mixer = Stereo([load(path) for path in files], gain, swap)
+    mixer = Stereo([load(path) for path in files], gain, swap, pi_output=True)
     return mixer, PiJack(mixer)

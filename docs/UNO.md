@@ -44,7 +44,7 @@ The first command reads status. The bench console accepts FRONT 1 through FRONT 
 
 Use Watch board separately for receive-only diagnostics. Only one program should own the port. Blackout and Watch board never send lamp commands.
 
-[Sound Board](INSTALL.md#sound-board) defaults to receive-only. After scanning starts, the host waits for idle outputs and skips disabled channels. With `--random-lamps --lamp-pairs`, the host pulses two lamps together every 1.6 seconds, shuffling all eight across four idle pairs. A click takes priority when the cooldown allows, pairing the dial’s mapped lamp with a random second lamp. The host checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session.
+[Sound Board](INSTALL.md#sound-board) defaults to receive-only. After scanning starts, the host waits for idle outputs and skips disabled channels. With `--random-lamps --lamp-pairs`, the host pulses two lamps together every 1.6 seconds, combining two patterns of eight and six beats. Each lamp repeats every 2, 3, 4, 6 or 8 beats. A click takes priority when the cooldown allows, pairing the dial’s mapped lamp with a random second lamp. The host checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session.
 
 ## Wire protocol
 

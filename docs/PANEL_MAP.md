@@ -1,5 +1,9 @@
 # Panel inventory and verification
 
+## Lamp rhythms and Pi gain · 27 December 2026
+
+The service now runs with 0.60 gain, a quarter-second initial ramp and linked stereo peak limiting at 0.20. The hardware mixer was left unchanged. The live journal recorded a non-silent block on R05, followed by an R01 turn in the local usage log. Both dials pan fully left. R04 is a full-right check. The controller confirmed the first eight paired pulses and subsequent idle states, including all eight channels at different repetition rates. The focused host suite passed 25 tests.
+
 ## Paired lamp update · 27 December 2026
 
 The operator saw the original single pulses and confirmed support for two lamps together. The Uno now runs the pair build (5,238 bytes verified, HEX SHA-256 `ac2a9dcb85468949eb13e458f9f80f283d0ed2d8dd9c462c06462a20629380f7`). The emulator measured 248.82 ms with both bits together. The Pi received eight pair acknowledgements and subsequent idle reports, covering every lamp twice in about 13 seconds. All 20 focused lamp and Pi playback tests passed.

@@ -24,6 +24,8 @@ class ClickLamps:
         self.next_start = 0
         self.random_lamps = random_lamps
         self.lamp_pairs = lamp_pairs
+        self.rhythm = []
+        self.beat = 0
         self.remaining = []
         self.channel = None
         self.completed = 0
@@ -96,7 +98,17 @@ class ClickLamps:
         self.check()
         if not self.random_lamps or self.phase != "idle" or self.clock() < self.next_start:
             return
-        self._pulse(self._pick())
+        if self.lamp_pairs and self.idle == "00000000":
+            # Two independent patterns with periods of 2/4/8 and 3/6 beats.
+            # Each beat uses one channel from each disjoint group.
+            if not self.rhythm:
+                a, b, c, d, e, f, g, h = random.sample(self.channels, 8)
+                self.rhythm = [(a, b, a, c, a, b, a, d), (e, f, g, e, f, h)]
+            first, second = self.rhythm
+            self._pulse(first[self.beat % 8], second[self.beat % 6])
+            self.beat = (self.beat + 1) % 24
+        else:
+            self._pulse(self._pick())
 
     def _pick(self, exclude=None):
         if not self.remaining:
@@ -108,13 +120,13 @@ class ClickLamps:
             self.remaining.remove(exclude)
         return self.remaining.pop()
 
-    def _pulse(self, channel):
+    def _pulse(self, channel, partner=None):
         self.channel = channel
         if channel in self.remaining:
             self.remaining.remove(channel)
         self.pulsing = [channel]
         if self.lamp_pairs and self.idle.count("0") >= 2:
-            self.pulsing.append(self._pick(exclude=channel))
+            self.pulsing.append(partner if partner is not None else self._pick(exclude=channel))
         self.targets = " ".join(map(str, self.pulsing))
         verb = "PAIR" if len(self.pulsing) == 2 else "PULSE"
         command = f"UD1 {verb} {self.targets}\n".encode("ascii")

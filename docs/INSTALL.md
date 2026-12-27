@@ -48,7 +48,7 @@ sudo systemctl restart unter-druck-soundboard.service
 
 The [waiting firmware](UNO.md#build-without-uploading) needs both files for automatic scanning. Receive-only startup cannot wake it.
 
-The standalone service uses `--gain 0.16`. To troubleshoot silence, turn a dial and look for the first non-silent block in the service journal. Check the speaker USB power, the volume knob and the stereo plug in the Pi headphone jack.
+The standalone service uses `--pi-jack --gain 0.60`. The gain ramps up over the first quarter second of audio. Linked stereo limiting preserves the 0.20 peak ceiling. To troubleshoot silence, turn a dial and look for the first non-silent block in the service journal. Check the speaker USB power, the volume knob and the stereo plug in the Pi headphone jack.
 
 For **paired pulses**, keep both files and add `lamp-pairs-approved` in the same directory. It must contain the same exact Uno USB serial as `random-lamps-approved`. The owner verified two simultaneous 250 ms pulses on this panel. On a replacement, verify that load and the [pair-enabled firmware](UNO.md#build-without-uploading) first. Then run
 
@@ -87,13 +87,13 @@ python app.py soundboard --mock --device N
 python app.py soundboard --confirm-isolated --device N
 ```
 
-Replace N with the confirmed stereo output index. Omit `--device N` to use a soundcheck route saved in this installation. The keyboard test uses the same keys as the simulator. Test **1** on the left and **4** on the right. Add `--swap` if the cables are reversed. **M** mutes and **Q** or **Ctrl+C** stops. The explicit device starts at 0.06 gain. The maximum is 0.20.
+Replace N with the confirmed stereo output index. Omit `--device N` to use a soundcheck route saved in this installation. The keyboard test uses the same keys as the simulator. Test **1** on the left and **4** on the right. Add `--swap` if the cables are reversed. **M** mutes and **Q** or **Ctrl+C** stops. The explicit device starts at 0.06 gain. The maximum for `--device` is 0.20. The Pi jack supports gain up to 0.60 before limiting.
 
 Use the last command only on the secured, isolated panel with the [measured mapping](../Control_Mapping.md). Opening the serial port can reset the Uno. By default the command is receive-only and needs a controller already reporting SW1–SW12. The legacy sketch is silent. The host exits if reports stop. The first stable readings establish the positions silently. Two matching valid reports confirm a change. The scanner can miss quick turns and cannot distinguish electrically identical detents, including 12 and 3 o’clock on the middle row.
 
 **Optional physical pulses** require a [combined UD1 controller](UNO.md) with the intended lamp channels enabled. Only after the owner verifies and approves single lamp pulses during scanning, append `--lamp-serial USB_SERIAL --confirm-lamp-pulses` to the physical `--confirm-isolated` command. Replace USB_SERIAL with the exact Uno USB serial number. These options also let the host start a matching controller waiting for `UD1 SCAN`. Muting audio leaves lamp feedback active. **Q** or **Ctrl+C** stops the session.
 
-Add `--random-lamps` for single pulses between turns. On the approved paired setup, use `--random-lamps --lamp-pairs` for two distinct lamps together for 250 ms every 1.6 seconds. Idle pairs shuffle through all eight lamps in four rounds before repeating. When the cooldown allows, a dial click takes priority with its assigned lamp and a random second lamp. Faster clicks still trigger audio without queuing flashes.
+Add `--random-lamps` for single pulses between turns. On the approved paired setup, use `--random-lamps --lamp-pairs` for two distinct lamps together for 250 ms every 1.6 seconds. The eight lamps receive random assignments on startup and recur every 2, 3, 4, 6 or 8 beats. When the cooldown allows, a dial click takes priority with its assigned lamp and a random second lamp. Faster clicks still trigger audio without queuing flashes.
 
 To replace the library, put MP3 and WAV files under `sounds/` on the development PC and run `python -m audio.soundboard` with NumPy and FFmpeg available. Restart the simulator afterwards. Keep the originals and generated `audio/.cache/soundboard/` private. The index records relative source names and the prepared mono WAVs used for stereo positioning.
 
