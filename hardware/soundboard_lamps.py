@@ -14,7 +14,7 @@ class ClickLamps:
     Never queue delayed flashes or retransmit an unacknowledged pulse.
     """
     def __init__(self, link, clock=time.monotonic, *, random_lamps=False, lamp_pairs=False,
-                 lamp_chase=False, lamp_burst=False):
+                 lamp_chase=False, lamp_burst=False, lamp_quads=False):
         self.link = link
         self.link.write_timeout = .1
         self.channels = front_order()
@@ -27,6 +27,7 @@ class ClickLamps:
         self.lamp_pairs = lamp_pairs
         self.lamp_chase = lamp_chase
         self.lamp_burst = lamp_burst
+        self.lamp_quads = lamp_quads
         self.sweep = []
         self.follow = None
         self.recent = {}
@@ -113,7 +114,10 @@ class ClickLamps:
             if self.idle != "00000000":
                 raise ConnectionError("Short pulses require all eight commissioned lamps.")
             if self.clock() >= self.next_start:
-                self._burst()
+                if self.lamp_quads:
+                    self._quads()
+                else:
+                    self._burst()
             return
         if self.lamp_chase and self.idle == "00000000":
             self._chase()
@@ -132,24 +136,46 @@ class ClickLamps:
         else:
             self._pulse(self._pick())
 
+    def _quads(self):
+        # Two four-lamp accents per phrase. The extra pair at the end
+        # lets different lamps take the next accent without retriggering.
+        now = self.clock()
+        available = [n for n in self.channels if now >= self.recent.get(n, 0)]
+        if len(available) < 2:
+            return
+        count = 4 if self.beat in (0, 3) and len(available) >= 4 else 2
+        targets = random.sample(available, count)
+        if self.dial_hint:
+            target, until = self.dial_hint
+            self.dial_hint = None
+            if now <= until and target in available and target not in targets:
+                targets[0] = target
+        self._send("QUAD" if count == 4 else "DUO", targets)
+        if self.beat in (2, 5, 6):
+            self.next_start = self.clock() + .82
+        self.beat = (self.beat + 1) % 7
+
     def _burst(self):
         # Front positions, independent of the reversed controller numbering.
         if not self.sweep:
             inward = [(0, 7), (1, 6), (2, 5), (3, 4)]
             crossing = [(0, 4), (1, 5), (2, 6), (3, 7)]
-            zigzag = [(i,) for i in (0, 5, 2, 7, 3, 6, 1, 4)]
+            zigzag = [(0, 5), (2, 7), (3, 6), (1, 4)]
             jumps = random.sample(range(8), 8)
-            scatter = [jumps[:2], jumps[2:3], jumps[3:5], jumps[5:6], jumps[6:]]
+            scatter = list(zip(jumps[::2], jumps[1::2]))
             groups = [inward, zigzag, crossing, scatter]
             random.shuffle(groups)
             for group in groups:
                 self.sweep.extend(group if random.getrandbits(1) else group[::-1])
-        positions = self.sweep.pop(0)
+        a, b = self.sweep.pop(0)
         now = self.clock()
-        targets = [self._choose(self.channels[positions[0]], now)]
-        if len(positions) == 2:
-            targets.append(self._choose(self.channels[positions[1]], now, targets[0]))
-        self._send("DUO" if len(targets) == 2 else "TAP", targets)
+        first = self._choose(self.channels[a], now)
+        second = self._choose(self.channels[b], now, first)
+        self._send("DUO", [first, second])
+        # A longer fourth beat frees extra channels for the next formation.
+        # Otherwise the per-lamp cooldown forces the same four pairs forever.
+        if len(self.sweep) % 4 == 0:
+            self.next_start = self.clock() + .82
 
     def _chase(self):
         now = self.clock()
@@ -216,7 +242,7 @@ class ClickLamps:
             raise ConnectionError("Incomplete UD1 pulse command. Check lamp state.")
         self.deadline = self.clock() + 1
         # Leave USB scheduling margin above the pair firmware's 1600 ms limit.
-        if verb in ("TAP", "DUO"):
+        if verb in ("TAP", "DUO", "QUAD"):
             self.next_start = self.clock() + .42
         elif verb != "NEXT":
             self.next_start = self.clock() + (1.62 if self.lamp_pairs else 1.6)

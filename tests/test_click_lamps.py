@@ -197,12 +197,15 @@ class ClickLampTests(unittest.TestCase):
         lamps.receive(IDLE)
         starts = {}
         lamps.click("R01")
+        pairs = set()
         for i in range(120):
-            self.now = i * .45
+            self.now = lamps.next_start
             lamps.tick()
             if not i:
                 self.assertIn(8, lamps.pulsing)
-            self.assertIn(len(lamps.pulsing), (1, 2))
+            self.assertEqual(len(set(lamps.pulsing)), 2)
+            self.assertTrue(self.link.write.call_args.args[0].startswith(b"UD1 DUO "))
+            pairs.add(tuple(sorted(lamps.pulsing)))
             for n in lamps.pulsing:
                 self.assertGreaterEqual(self.now - starts.get(n, -2), 1.6)
                 starts[n] = self.now
@@ -213,6 +216,29 @@ class ClickLampTests(unittest.TestCase):
             self.now += .39
             lamps.tick()
             self.assertEqual(self.link.write.call_count, i + 1)
+        self.assertEqual(len(starts), 8)
+        self.assertGreater(len(pairs), 4)
+
+    def test_four_lamp_accents_keep_per_channel_cooldown(self):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True,
+                           lamp_pairs=True, lamp_burst=True, lamp_quads=True)
+        lamps.receive(IDLE)
+        starts = {}
+        for beat in range(70):
+            self.now = lamps.next_start
+            lamps.click("R01")
+            lamps.tick()
+            count = 4 if beat % 7 in (0, 3) else 2
+            self.assertEqual(len(set(lamps.pulsing)), count)
+            verb = "QUAD" if count == 4 else "DUO"
+            self.link.write.assert_called_with(f"UD1 {verb} {lamps.targets}\n".encode())
+            for n in lamps.pulsing:
+                self.assertGreaterEqual(self.now - starts.get(n, -2), 1.6)
+                starts[n] = self.now
+            lamps.receive(f"UD1 OK {lamps.targets} P".encode())
+            modes = "".join("P" if n in lamps.pulsing else "0" for n in range(1, 9))
+            lamps.receive(f"UD1 STATE {modes} 1 0000".encode())
+            lamps.receive(IDLE)
         self.assertEqual(len(starts), 8)
 
     def test_refuse_non_scanning_uninitialized_active_or_locked_panel(self):

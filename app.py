@@ -173,7 +173,8 @@ def sound_board(args):
             link = stack.enter_context(open_port(device))
             if args.lamp_serial:
                 lamps = ClickLamps(link, random_lamps=args.random_lamps, lamp_pairs=args.lamp_pairs,
-                                   lamp_chase=args.lamp_chase, lamp_burst=args.lamp_burst)
+                                   lamp_chase=args.lamp_chase, lamp_burst=args.lamp_burst,
+                                   lamp_quads=args.lamp_quads)
             panel = Stream(link, lamps.receive if lamps else None)
             print(f"Waiting for SW1–SW12 reports on {device.device}.")
         print(f"Sound Board · {len(files)} dial sounds · {len(hours)} scheduled announcements · M mute, Q stop", flush=True)
@@ -238,7 +239,9 @@ def main():
     board.add_argument("--lamp-chase", action="store_true",
                        help="Alternate staggered sweeps and paired accents on STEP-capable firmware")
     board.add_argument("--lamp-burst", action="store_true",
-                       help="Short moving singles and pairs on TAP/DUO firmware")
+                       help="Short moving pairs on TAP/DUO firmware")
+    board.add_argument("--lamp-quads", action="store_true",
+                       help="Owner verified four simultaneous short pulses while scanning")
     board.add_argument("--live-audio", help="Optional Pi gain and swap JSON file")
     board.add_argument("--confirm-lamp-pulses", action="store_true",
                        help="Owner has verified and approved lamp pulses while scanning on this panel")
@@ -274,6 +277,8 @@ def main():
             simulator.error("--allow-panel also requires --confirm-isolated")
         launch(args.port, not args.no_browser, allow_panel=args.allow_panel)
     elif args.mode == "soundboard":
+        if args.lamp_quads and not args.lamp_burst:
+            board.error("Four lamps require --lamp-burst and the commissioned four-channel build")
         if (args.lamp_chase or args.lamp_burst) and not args.lamp_pairs:
             board.error("Moving patterns require --lamp-pairs")
         if args.lamp_chase and args.lamp_burst:

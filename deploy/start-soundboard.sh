@@ -14,6 +14,9 @@ if test -f random-lamps-approved; then
     set -- "$@" --lamp-serial "$serial" --confirm-lamp-pulses --random-lamps
     if test -f lamp-pairs-approved && test "$(cat lamp-pairs-approved)" = "$serial"; then
         set -- "$@" --lamp-pairs --lamp-burst
+        if test -f lamp-quads-approved && test "$(cat lamp-quads-approved)" = "$serial"; then
+            set -- "$@" --lamp-quads
+        fi
     fi
 fi
 exec /usr/bin/python3 -B -u app.py soundboard "$@"

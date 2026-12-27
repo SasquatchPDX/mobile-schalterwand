@@ -22,6 +22,10 @@
 #ifndef UD_BURST
 #define UD_BURST 0
 #endif
+#ifndef UD_QUAD
+#define UD_QUAD 0
+#endif
+static_assert(!UD_QUAD || UD_BURST, "Four lamps require the short-pulse build");
 static_assert(!UD_BURST || UD_PAIR, "Short pulses require the commissioned pair build");
 static_assert(!UD_PAIR || (UD_WAIT && UD_CHANNELS == 255), "Pairs require the commissioned waiting build");
 static_assert(!UD_WAIT || (UD_SCAN && !UD_TIMING && !UD_RUN), "Wait mode requires pulse-only scanner");
@@ -242,7 +246,42 @@ void executeLine(uint32_t now) {
     statusLine();
     return;
   }
-  // Only the commissioned pair build accepts two simultaneous pulse channels.
+  // Four distinct channels share one latch update and a 30 ms deadline.
+  if (UD_QUAD && lengthUsed == 16 && !strncmp(commandLine, "UD1 QUAD ", 9)) {
+    uint8_t mask = 0;
+    for (uint8_t offset = 9; offset <= 15; offset += 2) {
+      const char digit = commandLine[offset];
+      if (commandLine[offset - 1] != ' ' || digit < '1' || digit > '8' ||
+          (mask & bit(digit - '1'))) {
+        Serial.println(F("UD1 ERR SYNTAX"));
+        return;
+      }
+      mask |= bit(digit - '1');
+    }
+    if ((startedOnce && now - lastStart < 400) || (mask & recentChannels)) {
+      Serial.println(F("UD1 ERR RATE"));
+      return;
+    }
+    if (lit || !initialized) {
+      Serial.println(F("UD1 ERR BUSY"));
+      return;
+    }
+    activePulseMs = 30;
+    startedOnce = true;
+    lastStart = now;
+    recentChannels |= mask;
+    for (uint8_t k = 0; k < 8; ++k) {
+      if (!(mask & bit(k))) continue;
+      modes[k] = 'P';
+      started[k] = refreshed[k] = now;
+    }
+    serviceLamps(now);
+    Serial.print(F("UD1 OK "));
+    Serial.print(commandLine + 9);
+    Serial.println(F(" P"));
+    statusLine();
+    return;
+  }
   const bool duo = UD_BURST && lengthUsed == 11 && !strncmp(commandLine, "UD1 DUO ", 8);
   const bool legacyPair = UD_PAIR && lengthUsed == 12 && !strncmp(commandLine, "UD1 PAIR ", 9);
   const char first = (duo || legacyPair) ? commandLine[lengthUsed - 3] : 0;

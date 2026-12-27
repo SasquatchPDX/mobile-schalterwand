@@ -52,6 +52,8 @@ The current short-pulse firmware uses the fifth build command with `-DUD_BURST=1
 
 ## Wire protocol
 
+The optional four-lamp build adds `-DUD_QUAD=1` to the short-pulse flags. It accepts `UD1 QUAD 8 7 6 5` with four distinct channel digits and replies `UD1 OK 8 7 6 5 P`. All four lamps share one latch update and a 30 ms deadline. Global and per-channel cooldowns are unchanged. The additional peak current requires separate owner verification. The emulator measured 29.02 ms and rejected repeated channels and early commands.
+
 115200 baud, 8N1, ASCII. Commands end in LF only. Replies use CRLF. Wait for a complete status before sending a request. Send one command at a time and wait for its acknowledgement and status. No blind retries.
 
 | Host command | Interpretation |

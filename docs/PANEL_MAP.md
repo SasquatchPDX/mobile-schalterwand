@@ -1,5 +1,9 @@
 # Panel inventory and verification
 
+## Four-lamp accents · 27 December 2026
+
+The owner confirmed support for four lamps at once for 30 ms while scanning. The installed UD_QUAD build verified on the Uno. Emulation measured 29.02 ms with the four channels latched together. The first eight live pulse acknowledgements included three groups of four, each followed by an idle status. These are controller reports. Physical visibility still requires observation. The Pi retained the 98% mixer setting.
+
 ## Short pulses and live audio · 27 December 2026
 
 The 5,822-byte short-pulse application verified on the Uno. Emulation confirmed 119–121 ms single flashes, 60 ms pairs, rate limits and command lockouts. The controller acknowledged eight live pair commands and subsequent idle states. The headphone mixer and soundboard gain both reached 100%. The Pi read the live gain and swap file without changing the service PID. Across all clips, estimated median RMS gain after the initial ramp was 9.3 dB over the earlier 90% Pi output and 0.20 peak limit. Physical loudness and left/right placement need listener confirmation.

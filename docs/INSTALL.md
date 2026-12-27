@@ -107,7 +107,9 @@ Use the last command only on the secured, isolated panel with the [measured mapp
 
 Add `--random-lamps` for single pulses between turns. On the approved paired setup, use `--random-lamps --lamp-pairs` for two distinct lamps together for 250 ms every 1.6 seconds. The eight lamps receive random assignments on startup and recur every 2, 3, 4, 6 or 8 beats. When the cooldown allows, a dial click takes priority with its assigned lamp and a random second lamp. Faster clicks still trigger audio without queuing flashes.
 
-The project Pi runs `--lamp-burst` with the short-pulse firmware. It mixes crossing pairs, zigzags, inward and outward patterns, and randomized jumps. A turn can select the next eligible lamp. The earlier `--lamp-chase` mode requires the STEP firmware.
+The project Pi runs `--lamp-burst` with the short-pulse firmware. Every beat lights two lamps together for 60 ms. Crossing pairs, zigzags, inward and outward patterns alternate with random pairs. A slightly longer interval every fourth beat lets the next pattern change partners while respecting the 1.6 second per-lamp cooldown. A turn can select the next eligible lamp. The earlier `--lamp-chase` mode requires the STEP firmware.
+
+The installed `--lamp-quads` setting uses 30 ms four-lamp flashes on beats one and four of each seven-beat pattern, with 60 ms pairs on the remaining beats. It requires the [four-lamp firmware](UNO.md#wire-protocol) and owner verification of the simultaneous load while scanning. For startup it also requires `lamp-quads-approved` containing the same serial as the existing pair approval. Without this file the service uses only pairs.
 
 Playback copies are normalized to −16 LUFS integrated, with a −2 dBTP true peak target. The stereo mixer also limits its output after panning. Source files stay untouched.
 
