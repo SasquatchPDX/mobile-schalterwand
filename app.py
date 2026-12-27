@@ -143,6 +143,7 @@ def sound_board(args):
         raise ValueError("Use an interactive terminal for Sound Board keyboard input.")
     from audio import stereo, soundboard
     from core.soundboard import Clicks, SoundBoard
+    from core.usage import Usage
     from hardware.soundboard_lamps import ClickLamps
 
     files = soundboard.library()
@@ -152,6 +153,7 @@ def sound_board(args):
     mixer, output = stereo.stream(files, device, args.gain if args.gain is not None else gain, args.swap)
     keys = "1234asdfzxcv"
     lamps = None
+    usage = Usage("keyboard" if args.mock else "panel")
     with ExitStack() as stack:
         stack.enter_context(output)
         key = stack.enter_context(keyboard())
@@ -180,10 +182,12 @@ def sound_board(args):
                     lamps.check()
                 changes = clicks.feed(frame) if frame else []
             for dial in changes:
-                if not mixer.muted:
-                    mixer.events.append(board.click(dial))
+                hit = None if mixer.muted else board.click(dial)
+                if hit:
+                    mixer.events.append(hit)
                 if lamps:
                     lamps.click(dial)
+                usage.record(dial, hit)
             time.sleep(.005)
         raise ConnectionError("Stereo output stopped.")
 

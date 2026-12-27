@@ -27,6 +27,8 @@ For Windows development use `py -m venv .venv`, then `.\.venv\Scripts\python.exe
 
 ## Sound Board
 
+Each turn is logged locally in `~/.local/state/unter-druck/usage.csv` with UTC time, elapsed milliseconds since launch, input mode, dial, clip number and stereo position. The simulator logs requested clips even when browser audio is muted. Muted native turns leave clip and pan blank. At 5 MB the log rotates to `usage.previous.csv`. No player identifiers or microphone recordings are stored.
+
 On the prepared microSD, open a Pi terminal and run
 
 ```sh

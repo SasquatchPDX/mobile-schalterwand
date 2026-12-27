@@ -1,4 +1,7 @@
 import unittest
+import tempfile
+from pathlib import Path
+from core.usage import Usage
 from contextlib import nullcontext
 from unittest.mock import MagicMock, Mock, patch
 
@@ -16,6 +19,16 @@ except ImportError:
 
 
 class SoundBoardTests(unittest.TestCase):
+    def test_usage(self):
+        with tempfile.TemporaryDirectory() as folder:
+            usage = Usage("panel", Path(folder))
+            usage.record("R01", dict(clip=0, pan=-1))
+            usage.record("R12", None)
+            header, first, second = usage.path.read_text().splitlines()
+            self.assertEqual(header, "utc,elapsed_ms,mode,dial,clip,pan")
+            self.assertTrue(first.endswith(",panel,R01,1,-1.000"))
+            self.assertTrue(second.endswith(",panel,R12,,"))
+
     def test_shuffle_including_boundaries(self):
         board = SoundBoard(60)
         clips = [board.click("R01")["clip"] for _ in range(600)]
@@ -67,6 +80,7 @@ class StereoTests(unittest.TestCase):
         # Stop on the eighth poll, after two distinct switch changes.
         commands = iter([""] * 7 + ["q"])
         with patch("app.keyboard", return_value=nullcontext(commands.__next__)), \
+                patch("core.usage.Usage"), \
                 patch("app.find_uno", return_value=Mock(device="virtual")), \
                 patch("app.open_port", return_value=nullcontext(link)), \
                 patch("audio.soundboard.library", return_value=["a", "b"]), \

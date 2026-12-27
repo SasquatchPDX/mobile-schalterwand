@@ -12,6 +12,7 @@ import webbrowser
 
 from audio.player import prepare
 from audio.soundboard import library
+from core.usage import Usage
 from simulator import jack
 from simulator.board import Board, simulator_lines
 from simulator.live import PanelSession
@@ -69,6 +70,7 @@ class Console(ThreadingHTTPServer):
     def __init__(self, port=0, *, preferences=None, allow_panel=False, pi_jack=False):
         super().__init__(("127.0.0.1", port), Handler)
         self.samples = library()
+        self.usage = Usage("simulator")
         self.board = PanelSession(Board(samples=len(self.samples)), allowed=allow_panel)
         self.origin = f"http://127.0.0.1:{self.server_port}"
         self.lock = threading.Lock()
@@ -190,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.server.board.control(**command)
                     state = self.server.board.state()
+                    if state.get("trigger"):
+                        self.server.usage.record(state["trigger"]["dial"], state["trigger"])
                     state["piJack"] = self.server.pi_jack
         except (ValueError, TypeError):
             return self.send_error(400)
