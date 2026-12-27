@@ -39,9 +39,12 @@ class SimulatorSoundTests(unittest.TestCase):
             path = Path(root)
             midnight = path / "midnight.wav"
             midnight.write_bytes(b"midnight")
+            special = path / "2342.wav"
+            special.write_bytes(b"2342")
 
             def clips(*, hours, ids):
                 hours[0] = midnight
+                hours[2342] = special
                 ids.extend([7, 42])
                 return [path / "left.wav", path / "right.wav"]
 
@@ -49,7 +52,7 @@ class SimulatorSoundTests(unittest.TestCase):
                     patch("simulator.server.HourlyClock") as clock, \
                     patch("simulator.server.Usage") as usage, serving(path / "prefs") as url:
                 board = url.removesuffix("preferences") + "board"
-                clock.return_value.due.side_effect = [0, None, 0, None, 0, None, 0]
+                clock.return_value.due.side_effect = [0, None, 0, 2342, None, 2342, None, 0]
                 self.assertNotIn("hour", preferences(board, dict(action="poll")))
                 state = preferences(board, dict(action="soundboard", value=True))
                 self.assertEqual(state["samples"], 2)
@@ -58,10 +61,14 @@ class SimulatorSoundTests(unittest.TestCase):
                 self.assertEqual(hit["hour"], 0)
                 self.assertEqual(usage.return_value.record.call_args.args[1]["clip"],
                                  [7, 42][hit["trigger"]["clip"]])
+                self.assertEqual(preferences(board, dict(action="poll"))["hour"], 2342)
+                usage.return_value.record.assert_called_once()
                 for action in ("poll", "pause", "pause", "link"):
                     self.assertNotIn("hour", preferences(board, dict(action=action)))
                 with urlopen(url.removesuffix("preferences") + "hour/0.wav", timeout=5) as reply:
                     self.assertEqual(reply.read(), b"midnight")
+                with urlopen(url.removesuffix("preferences") + "hour/2342.wav", timeout=5) as reply:
+                    self.assertEqual(reply.read(), b"2342")
                 with self.assertRaises(HTTPError) as error:
                     urlopen(url.removesuffix("preferences") + "sample/2.wav", timeout=5)
                 self.assertEqual(error.exception.code, 404)

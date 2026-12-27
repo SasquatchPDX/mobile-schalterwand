@@ -176,7 +176,7 @@ def sound_board(args):
                                    lamp_chase=args.lamp_chase, lamp_burst=args.lamp_burst)
             panel = Stream(link, lamps.receive if lamps else None)
             print(f"Waiting for SW1–SW12 reports on {device.device}.")
-        print(f"Sound Board · {len(files)} dial sounds · {len(hours)} hourly announcements · M mute, Q stop", flush=True)
+        print(f"Sound Board · {len(files)} dial sounds · {len(hours)} scheduled announcements · M mute, Q stop", flush=True)
         while output.active:
             if settings:
                 settings.poll(mixer)
@@ -186,10 +186,10 @@ def sound_board(args):
             if command == "m":
                 mixer.muted = not mixer.muted
                 print("Muted" if mixer.muted else "Sound on", flush=True)
-            hour = clock.due()
-            if hour in announcements and not mixer.muted:
-                mixer.announcements.append(announcements[hour])
-                print(f"Hourly announcement {hour:02}.mp3 at {time.strftime('%F %T %Z')}", flush=True)
+            cue = clock.due()
+            if cue in announcements and not mixer.muted:
+                mixer.announcements.append(announcements[cue])
+                print(f"Scheduled announcement {cue:02}.mp3 at {time.strftime('%Y-%m-%d %H:%M:%S %Z')}", flush=True)
             if args.mock:
                 changes = [f"R{keys.index(command)+1:02}"] if command and command in keys else []
             else:

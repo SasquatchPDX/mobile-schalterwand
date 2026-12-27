@@ -132,7 +132,7 @@ def library(cache=CACHE, *, hours=None, ids=None):
                 ids.append(len(valid) - 1)
             files.append(path)
     if hours is not None:
-        for hour in range(24):
+        for hour in (*range(24), 2342):
             name = reserved.get(f"{hour:02}.mp3")
             if name in valid:
                 hours[hour] = valid[name]
@@ -151,4 +151,4 @@ def load(path):
 if __name__ == "__main__":
     prepare()
     hours = {}
-    print(f"Prepared {len(library(hours=hours))} dial sounds and {len(hours)} hourly announcements.")
+    print(f"Prepared {len(library(hours=hours))} dial sounds and {len(hours)} scheduled announcements.")

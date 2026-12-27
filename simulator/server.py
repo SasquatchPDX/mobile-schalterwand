@@ -197,12 +197,11 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.server.board.control(**command)
                     state = self.server.board.state()
-                    # Consume the clock on every poll so a missed hour never
-                    # starts playing when returning to Sound Board.
-                    hour = self.server.clock.due()
-                    if (hour in self.server.hours and state["soundboard"] and state["connected"]
+                    # Consume scheduled IDs (00–23 and 2342) even when paused.
+                    cue = self.server.clock.due()
+                    if (cue in self.server.hours and state["soundboard"] and state["connected"]
                             and not state["paused"] and state["source"] == "virtual"):
-                        state["hour"] = hour
+                        state["hour"] = cue
                     if hit := state.get("trigger"):
                         original = self.server.clip_ids[hit["clip"]]
                         self.server.usage.record(hit["dial"], dict(hit, clip=original))

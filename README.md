@@ -4,7 +4,7 @@ The Raspberry Pi hosts the offline mission. The simulator runs the same mission 
 
 ## Sound Board
 
-The dials draw from 34 clips. The 24 hourly recordings play on the hour according to the host’s local clock. After offline power loss, use **Sync Pi Clock.cmd** over USB-C to refresh the Pi’s time.
+The dials draw from 34 clips. The 24 hourly recordings play on the hour according to the host’s local clock. Sound Board also plays `2342.mp3` once each day at 23:42 Berlin time. After offline power loss, use **Sync Pi Clock.cmd** over USB-C to refresh the Pi’s time.
 
 Open **Board Simulator.cmd** and select **Sound Board** beside Mission 01. Turn any dial to play a clip. The sound follows the knob’s position between the two speaker grilles. The display shows the dial number on the left and the clip number on the right. Select **Blackout** to return.
 

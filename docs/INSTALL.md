@@ -27,6 +27,10 @@ For Windows development use `py -m venv .venv`, then `.\.venv\Scripts\python.exe
 
 ## Pi 4 USB-C and standalone startup
 
+On the configured Windows PC, open **Connect WiFi Pi.cmd** for the wireless terminal. The Pi automatically joins the venue's **40C3** network with EAP-TTLS and validates the server name and certificate authority from the [venue setup guide](https://events.ccc.de/congress/2026/infos/network_dot1x_settings/). Its onboard driver rejected Enhanced Open. The PC may stay on 40C3-open. The Pi's Wi-Fi firewall limits incoming connections. SSH requires the operator key followed by a generated password over Wi-Fi. USB-C retains the key login.
+
+The Wi-Fi shortcut uses the pinned Pi host key and the encrypted password under the signed-in operator's Windows account. Keep the local files under `%USERPROFILE%\.ssh` private. If the address changes, run `ip -4 -br addr show wlan0` via **Connect USB Pi.cmd** and update HostName in `%USERPROFILE%\.ssh\unter-druck-test.wifi.conf`. Use `sudo poweroff` and wait for shutdown before moving the Pi's only power cable to a standalone supply.
+
 The prepared Trixie card uses a one-time systemd setup on its next boot. It restores the original boot arguments first, runs the installed Raspberry Pi USB gadget tool, enables the existing SSH service and installs the Sound Board unit. Expect one reboot. Check `/boot/firmware/ud-setup.log` afterwards. This does not install firmware on the Uno.
 
 Use a data-capable USB-C cable and a host port that can supply the Pi. Leave Internet Connection Sharing off for the default address. On the project PC, install the signed Raspberry Pi USB Ethernet driver for gadget version 1.0.6, then open **Connect USB Pi.cmd**. It checks the existing SSH host key for the project card. See [Raspberry Pi’s USB networking guide](https://www.raspberrypi.com/news/usb-gadget-mode-in-raspberry-pi-os-ssh-over-usb/). The Pi does not need this connection during play.
@@ -81,9 +85,9 @@ Select **Sound Board** in the browser. Version 0.3.1 pulses one nearby virtual l
 
 **Scenario 02** is free play. The 34 dial clips play in shuffled order without repeating until the deck runs out. The same dial replaces its previous clip. Up to four different dials can play together, with the oldest fading out on the fifth.
 
-The entire `sounds/uhrzeitATthe right timr/` folder is reserved. At the top of each local hour, Sound Board plays the matching `00.mp3` through `23.mp3` from both speakers. The Pi lowers dial audio during announcements. Muted or missed hours are skipped. The files `2342.mp3` and `bvg.mp3` stay on disk but do not play. Usage logs keep the original clip numbers and exclude scheduled announcements.
+The entire `sounds/uhrzeitATthe right timr/` folder is reserved. At the top of each local hour, Sound Board plays the matching `00.mp3` through `23.mp3` from both speakers. The Pi and simulator also play `2342.mp3` once daily at 23:42 Berlin time, including daylight saving time. The Pi lowers dial audio during announcements. Muted or missed announcements are skipped. The file `bvg.mp3` stays on disk but does not play. Usage logs keep the original clip numbers and exclude scheduled announcements.
 
-The Pi uses Europe/Berlin time. No battery-backed clock was detected. After an offline power loss, connect USB-C and run **Sync Pi Clock.cmd** on the project PC. This checks the pinned SSH host key and sets the Pi clock from Windows when network time is unsynchronized and the clocks differ by more than three seconds. No reboot is needed.
+The Pi uses Europe/Berlin time and synchronizes via network time on Wi-Fi. Check `timedatectl status` after a cold start. No battery-backed clock was detected. If network time is unavailable after a power loss, connect USB-C and run **Sync Pi Clock.cmd** on the project PC. This checks the pinned SSH host key and sets the Pi clock from Windows when network time is unsynchronized and the clocks differ by more than three seconds. No reboot is needed.
 
 Open **Board Simulator.cmd** and click **Sound Board** beside the mission number. Click any of the twelve dials or press **1234 / ASDF / ZXCV** for the three rows, left to right. **M** mutes and clears playback. **Reset** silences all clips. The stereo marker shows the latest dial’s position. The outer knobs play from one speaker and the inner knobs blend both channels using the faceplate coordinates. R10 and R11 pan farther out than R02 and R03.
 

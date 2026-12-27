@@ -1,8 +1,10 @@
 """Sound Board uses front panel IDs, independent of Blackout's bindings."""
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import random
 import time
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from hardware.uno import POSITIONS
 
@@ -10,14 +12,39 @@ from hardware.uno import POSITIONS
 SPEAKERS = (104, 522)
 DIALS = (104, 250, 378, 522, 104, 250, 378, 522, 104, 178, 454, 522)
 
+try:
+    BERLIN = ZoneInfo("Europe/Berlin")
+except ZoneInfoNotFoundError:
+    BERLIN = None
+
+
+def _berlin_time(stamp):
+    if BERLIN is not None:
+        return datetime.fromtimestamp(stamp, BERLIN)
+    # Windows Python can lack the IANA database. Current EU summer time
+    # starts and ends at 01:00 UTC on the last Sundays of March and October.
+    utc = datetime.fromtimestamp(stamp, timezone.utc)
+    def boundary(month):
+        end = datetime(utc.year, month, 31, 1, tzinfo=timezone.utc)
+        return end - timedelta(days=(end.weekday() + 1) % 7)
+    offset = 2 if boundary(3) <= utc < boundary(10) else 1
+    return utc.astimezone(timezone(timedelta(hours=offset)))
+
 
 class HourlyClock:
-    """Use local civil time. Never catch up a missed hour on a late start."""
+    """Local hours plus the daily Berlin announcement. No late catch-up."""
     def __init__(self):
         self.last = None
+        self.last_2342 = None
 
     def due(self, timestamp=None):
-        local = time.localtime(timestamp)
+        stamp = time.time() if timestamp is None else timestamp
+        if 42 * 60 <= stamp % 3600 < 42 * 60 + 5:
+            berlin = _berlin_time(stamp)
+            if berlin.hour == 23 and self.last_2342 != berlin.date():
+                self.last_2342 = berlin.date()
+                return 2342
+        local = time.localtime(stamp)
         if local.tm_min or local.tm_sec >= 5:
             return None
         key = (local.tm_year, local.tm_yday, local.tm_hour, local.tm_isdst)
