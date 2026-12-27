@@ -25,6 +25,24 @@ For Windows development use `py -m venv .venv`, then `.\.venv\Scripts\python.exe
 - `python app.py mock` uses latching keys. Toggle S for START, R for RESERVE BUS, I for DRIVE ISOLATE, V for VERIFY. Use 1, 2 and 3 for LOW, BAND and HIGH. The mission only accepts a fresh VERIFY when ERIKA asks. At the end toggle the controls back off and set trim to 1.
 - `python -m unittest discover -v` runs offline checks. The audio tests need NumPy and eSpeak NG for full coverage.
 
+## Pi 4 USB-C and standalone startup
+
+The prepared Trixie card uses a one-time systemd setup on its next boot. It restores the original boot arguments first, runs the installed Raspberry Pi USB gadget tool, enables the existing SSH service and installs the Sound Board unit. Expect one reboot. Check `/boot/firmware/ud-setup.log` afterwards. This does not install firmware on the Uno.
+
+Use a data-capable USB-C cable and a host port that can supply the Pi. Leave Internet Connection Sharing off for the default address. On the project PC, install the signed Raspberry Pi USB Ethernet driver for gadget version 1.0.6, then open **Connect USB Pi.cmd**. It checks the existing SSH host key for the project card. See [Raspberry Pi’s USB networking guide](https://www.raspberrypi.com/news/usb-gadget-mode-in-raspberry-pi-os-ssh-over-usb/). The Pi does not need this connection during play.
+
+After login, check `sudo rpi-usb-gadget status` and `systemctl status unter-druck-soundboard.service`. The service runs as alien and uses the Pi headphone jack via ALSA. A missing `panel-approved` file prevents it from opening the Uno. **Only after the owner confirms the panel is secured, isolated and safe to reset on boot**, enable receive-only startup with
+
+```sh
+cd /boot/firmware/unter-druck-soundboard
+sudo touch panel-approved
+sudo systemctl restart unter-druck-soundboard.service
+```
+
+The service waits for the Uno and audio device before opening the serial port once. Missing or stale switch reports stop the game. Use `sudo journalctl -u unter-druck-soundboard.service -n 40` for diagnostics. To stop and disable it use `sudo systemctl disable --now unter-druck-soundboard.service`. To test the stereo jack from a terminal with the service stopped use `sh run.sh --mock --pi-jack`.
+
+To turn off USB networking, run `sudo rpi-usb-gadget off` from a local Pi terminal and reboot. If setup never reaches normal boot, power down and restore `cmdline.txt` from `cmdline.before-ud-usb` on the boot partition. The original boot settings are also backed up privately on the project PC.
+
 ## Sound Board
 
 Each turn is logged locally in `~/.local/state/unter-druck/usage.csv` with UTC time, elapsed milliseconds since launch, input mode, dial, clip number and stereo position. The simulator logs requested clips even when browser audio is muted. Muted native turns leave clip and pan blank. At 5 MB the log rotates to `usage.previous.csv`. No player identifiers or microphone recordings are stored.

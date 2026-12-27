@@ -149,8 +149,11 @@ def sound_board(args):
     files = soundboard.library()
     board = SoundBoard(len(files))
     clicks = Clicks()
-    device, gain = route.resolve() if args.device is None else (args.device, .06)
-    mixer, output = stereo.stream(files, device, args.gain if args.gain is not None else gain, args.swap)
+    if args.device is None and args.pi_jack:
+        mixer, output = stereo.pi_jack(files, .06 if args.gain is None else args.gain, args.swap)
+    else:
+        device, gain = route.resolve() if args.device is None else (args.device, .06)
+        mixer, output = stereo.stream(files, device, args.gain if args.gain is not None else gain, args.swap)
     keys = "1234asdfzxcv"
     lamps = None
     usage = Usage("keyboard" if args.mock else "panel")
@@ -229,9 +232,13 @@ def main():
         mode.add_argument("--reduced", action="store_true")
     for mode in [listen, bind, live, board]:
         mode.add_argument("--port", help="Default: auto-detect a single matching Uno")
+    outputs = board.add_mutually_exclusive_group()
+    outputs.add_argument("--pi-jack", action="store_true",
+                         help="Use aplay on the Pi's 3.5 mm stereo jack without PortAudio")
     for mode in [mock, test, live, board]:
-        mode.add_argument("--device", type=int, required=mode is test,
-                          help="Audio output index from devices")
+        target = outputs if mode is board else mode
+        target.add_argument("--device", type=int, required=mode is test,
+                            help="Audio output index from devices")
         default_gain = .06 if mode is test else (.12 if mode is mock else None)
         mode.add_argument("--gain", type=float, default=default_gain)
     args = parser.parse_args()

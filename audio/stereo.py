@@ -1,6 +1,9 @@
 """Play prepared mono samples at constant power between the two grilles."""
 from collections import deque
 import math
+import subprocess
+import threading
+import time
 
 import numpy as np
 
@@ -54,3 +57,63 @@ def stream(files, device, gain, swap):
     mixer = Stereo([load(path) for path in files], gain, swap)
     return mixer, sd.OutputStream(device=device, samplerate=RATE, channels=2, dtype="float32",
                                   blocksize=512, latency="low", callback=mixer.fill)
+
+
+class PiJack:
+    """Keep the serial loop independent of ALSA and any blocked pipe writes."""
+    def __init__(self, mixer):
+        self.mixer = mixer
+        self.stop = threading.Event()
+        self.worker = threading.Thread(target=self._write, name="aplay", daemon=True)
+
+    def __enter__(self):
+        self.process = subprocess.Popen(
+            ["aplay", "-q", "-D", "hw:Headphones,0", "-t", "raw", "-r", str(RATE),
+             "-c", "2", "-f", "S16_LE", "--period-time=10000", "--buffer-time=40000"],
+            stdin=subprocess.PIPE, bufsize=0,
+        )
+        self.progress = time.monotonic()
+        self.worker.start()
+        return self
+
+    @property
+    def active(self):
+        return (self.worker.is_alive() and self.process.poll() is None
+                and time.monotonic() - self.progress < 1)
+
+    def _write(self):
+        frames = RATE // 100
+        block = np.empty((frames, 2), dtype="f")
+        # Prime three periods, then pace at 10 ms. Never fill a large OS
+        # pipe with stale audio or try to catch up after a long suspension.
+        due = time.monotonic() - .02
+        try:
+            while not self.stop.is_set():
+                self.mixer.fill(block, frames, None, None)
+                data = (block * 32767).astype("<i2").tobytes()
+                if self.process.stdin.write(data) != len(data):
+                    return
+                self.progress = time.monotonic()
+                due = max(due + frames / RATE, self.progress - .02)
+                self.stop.wait(max(0, due - self.progress))
+        except OSError:
+            return  # The host notices the ended worker and closes the panel.
+
+    def __exit__(self, *exc):
+        self.stop.set()
+        # Stop the reader first so even a stalled write wakes up.
+        if self.process.poll() is None:
+            self.process.terminate()
+        try:
+            self.process.wait(timeout=.3)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait(timeout=1)
+        finally:
+            self.worker.join(timeout=.3)
+            self.process.stdin.close()
+
+
+def pi_jack(files, gain, swap):
+    mixer = Stereo([load(path) for path in files], gain, swap)
+    return mixer, PiJack(mixer)

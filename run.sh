@@ -13,6 +13,11 @@ case "${1:-}" in
     *) echo "Use verify, simulator, devices, --mock --device N or --confirm-isolated --device N" >&2
        exit 2 ;;
 esac
+for option in "$@"; do
+    if [ "$option" = --pi-jack ]; then
+        exec /usr/bin/python3 -B app.py soundboard "$@"
+    fi
+done
 for py in .venv/bin/python "$HOME/unter-druck/.venv/bin/python" python3; do
     if "$py" -B -c "import numpy, sounddevice, serial" >/dev/null 2>&1; then
         if [ "$1" = devices ]; then

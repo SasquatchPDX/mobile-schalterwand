@@ -1,0 +1,19 @@
+[Unit]
+Description=UNTER DRUCK Sound Board
+After=local-fs.target sound.target
+RequiresMountsFor=/boot/firmware
+ConditionPathExists=/boot/firmware/unter-druck-soundboard/panel-approved
+
+[Service]
+Type=simple
+User=alien
+SupplementaryGroups=audio dialout
+WorkingDirectory=/boot/firmware/unter-druck-soundboard
+ExecStart=/bin/sh deploy/start-soundboard.sh
+NoNewPrivileges=true
+Restart=no
+KillSignal=SIGINT
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target
