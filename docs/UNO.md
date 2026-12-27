@@ -1,6 +1,6 @@
 # UD1 · Arduino Uno R3 and Raspberry Pi
 
-The [Uno sketch](../firmware/unter_druck/unter_druck.ino) uses the original A2 latch, SPI order R3 → R2 → R1 and four BL inputs. It waits until setup to initialize hardware. The [measured map](../simulator/static/panel-map.json) and [test record](PANEL_MAP.md) cover this particular panel. No serial command enables extra channels or scanning.
+The [Uno sketch](../firmware/unter_druck/unter_druck.ino) uses the original A2 latch, SPI order R3 → R2 → R1 and four BL inputs. The [measured map](../simulator/static/panel-map.json) and [test record](PANEL_MAP.md) cover this particular panel. No serial command enables extra lamp channels.
 
 ## What ran on the panel
 
@@ -11,7 +11,7 @@ The two files in the local release are separate Uno application images. Neither 
 | UD1-switches-tested.hex | 12 physical selectors, lamp bits zero | `4e0a89dda3456104de0c051bf746fa5d996dea9027c8b144613b0cf3c3ba2342` |
 | UD1-pulses-tested.hex | One supervised 250 ms lamp pulse at a time, no scanning | `723d08d9ac1d70ae7ef8a8bcc1cf44b6c2f47763cea6a6992530e55cfa603075` |
 
-The pulse image predates the scanner timing change. A fresh build of the combined modes has only been compiled. Rebuilds can differ from the tested files. The legacy program does not implement UD1. Keep the original backup and verify the USB identity before any authorized installation.
+The pulse image predates the scanner timing change. The project Uno now runs the fourth build below, installed on 27 December with owner approval. Keep the original backup, verify the USB identity and obtain owner confirmation before operating another panel. The legacy program does not implement UD1.
 
 ## Build without uploading
 
@@ -21,7 +21,10 @@ Use the Arduino AVR core with the Arduino CLI. The stock build only listens and 
 arduino-cli compile --fqbn arduino:avr:uno --output-dir dist/passive firmware/unter_druck
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DUD_SCAN=1" --output-dir dist/scan firmware/unter_druck
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DUD_CHANNELS=255" --output-dir dist/pulses firmware/unter_druck
+arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DUD_SCAN=1 -DUD_CHANNELS=255 -DUD_RUN=0 -DUD_WAIT=1" --output-dir dist/wait firmware/unter_druck
 ```
+
+The fourth build waits for an explicit scan request after reset. It reports `UD1 STATE ???????? 0 0000` with the last four bits varying by input. Sound Board sends `UD1 SCAN` only after observing that waiting state on the exact `--lamp-serial` device with `--confirm-isolated` and `--confirm-lamp-pulses`. The Pi service supplies these options only with [both approval files](INSTALL.md#pi-4-usb-c-and-standalone-startup).
 
 UD_CHANNELS is an eight-bit allowlist in controller order. Bit 0 enables channel 1, the far right lamp. UD_SCAN drives one matrix line at a time. It holds each drive for 20 ms after 50 ms at rest. The BL inputs stay high impedance. The software accepts only a high sustained across the sample window. The full cycle is about 420 ms. Do not equate repeated USB frames with independent scans. UD_TIMING is a service-only diagnostic that replaces reporting with timing traces.
 
@@ -40,7 +43,7 @@ The first command reads status. The bench console accepts FRONT 1 through FRONT 
 
 Use Watch board separately for receive-only diagnostics. Only one program should own the port. Blackout and Watch board never send lamp commands.
 
-[Sound Board 0.3.1](INSTALL.md#sound-board) defaults to receive-only. Optional pulses require the exact USB serial, confirmed isolation and owner approval for combined scanning and pulses. The host waits for a scanning UD1 status with idle outputs, skips disabled channels, and sends one 250 ms pulse at most every 1.6 seconds. It checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session. The firmware controls the pulse duration.
+[Sound Board](INSTALL.md#sound-board) defaults to receive-only. After scanning starts, the host waits for idle outputs and skips disabled channels. With `--random-lamps`, one 250 ms pulse starts about every 1.6–2 seconds. Random selection avoids immediate repeats where possible. Clicks take priority under the same 1.6-second cooldown. The host checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session.
 
 ## Wire protocol
 
@@ -48,6 +51,7 @@ Use Watch board separately for receive-only diagnostics. Only one program should
 
 | Host command | Interpretation |
 |---|---|
+| `UD1 SCAN` | Waiting build only. Send exactly `UD1 SCAN` followed by LF. The Uno replies `UD1 OK SCAN` and starts normal scanning. |
 | `UD1 STATUS` | Read commanded lamp states, scanner flag and raw BL inputs |
 | `UD1 STOP` | Clear lamps, initializing the bus if enabled. Scanning continues when configured |
 | `UD1 PULSE 8` | Pulse front lamp L01 for 250 ms. Start spacing is at least 1.5 s |

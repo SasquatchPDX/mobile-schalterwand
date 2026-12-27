@@ -13,6 +13,10 @@
 #ifndef UD_TIMING
 #define UD_TIMING 0
 #endif
+#ifndef UD_WAIT
+#define UD_WAIT 0
+#endif
+static_assert(!UD_WAIT || (UD_SCAN && !UD_TIMING && !UD_RUN), "Wait mode requires pulse-only scanner");
 static_assert(!UD_TIMING || (UD_SCAN && !UD_CHANNELS), "Timing mode requires scanner only");
 static_assert(UD_CHANNELS >= 0 && UD_CHANNELS <= 255, "Bad channel mask");
 static_assert(UD_SCAN == 0 || UD_SCAN == 1, "Bad scanner setting");
@@ -177,7 +181,7 @@ void statusLine() {
   for (uint8_t i = 0; i < 8; ++i) {
     Serial.write(!(UD_CHANNELS & bit(i)) ? '-' : !initialized ? '?' : modes[i]);
   }
-  Serial.print(UD_SCAN ? F(" 1 ") : F(" 0 "));
+  Serial.print(UD_SCAN && initialized ? F(" 1 ") : F(" 0 "));
   // Instantaneous BL1..4. Without a selected drive these are not switch positions.
   for (uint8_t pin : sensePins) Serial.write(digitalRead(pin) ? '1' : '0');
   Serial.println();
@@ -203,6 +207,17 @@ void serviceLamps(uint32_t now) {
 void executeLine(uint32_t now) {
   if (!strcmp(commandLine, "UD1 STATUS")) {
     Serial.println(F("UD1 OK STATUS"));
+    statusLine();
+    return;
+  }
+  if (UD_WAIT && !initialized) {
+    if (strcmp(commandLine, "UD1 SCAN")) {
+      Serial.println(F("UD1 ERR LOCKED"));
+      return;
+    }
+    startBus();
+    lastScan = lastReport = now;
+    Serial.println(F("UD1 OK SCAN"));
     statusLine();
     return;
   }
@@ -282,7 +297,7 @@ void setup() {
   memset(modes, '0', sizeof modes);
   for (uint8_t pin : sensePins) pinMode(pin, INPUT);
   Serial.begin(115200);
-  if (UD_SCAN) startBus();
+  if (UD_SCAN && !UD_WAIT) startBus();
   lastScan = lastReport = millis();
   statusLine();
 }
@@ -295,7 +310,7 @@ void loop() {
   const uint32_t now = millis();
   serviceLamps(now);
   receive(now);
-  if (UD_SCAN) scan(now);
+  if (UD_SCAN && initialized) scan(now);
   if (UD_SCAN && scanComplete && now - lastReport >= reportMs && nextLine == switchCount) {
     lastReport = now;
     for (uint8_t i = 0; i < switchCount; ++i) frame[i] = stable[i];

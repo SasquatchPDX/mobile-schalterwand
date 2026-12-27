@@ -1,6 +1,6 @@
 """Synthetic UD1 traffic only. No USB device is opened."""
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from hardware.panel import Reports
 from hardware.soundboard_lamps import ClickLamps
@@ -18,6 +18,26 @@ class ClickLampTests(unittest.TestCase):
         self.link = Mock()
         self.link.write.side_effect = len
         self.lamps = ClickLamps(self.link, clock=lambda: self.now)
+
+    def test_scanner_start_and_reset(self):
+        passive = b"UD1 STATE ???????? 0 0101"
+        self.lamps.receive(passive)
+        self.lamps.receive(passive)
+        self.lamps.click("R01")
+        self.lamps.receive(b"UD1 OK SCAN")
+        self.lamps.click("R01")
+        self.link.write.assert_called_once_with(b"UD1 SCAN\n")
+        self.lamps.receive(IDLE)
+        self.assertEqual(self.lamps.phase, "idle")
+        with self.assertRaises(ConnectionError):
+            self.lamps.receive(passive)
+        self.link.write.assert_called_once()
+
+    def test_negative_scanner_reply_stops(self):
+        self.lamps.receive(b"UD1 STATE ???????? 0 0000")
+        with self.assertRaises(ConnectionError):
+            self.lamps.receive(b"UD1 ERR SYNTAX")
+        self.link.write.assert_called_once_with(b"UD1 SCAN\n")
 
     def test_fragmented_replies_preserve_switch_snapshot_and_cooldown(self):
         reader = Reports(self.lamps.receive)
@@ -47,6 +67,49 @@ class ClickLampTests(unittest.TestCase):
         self.link.write.assert_not_called()
         self.lamps.click("R04")
         self.link.write.assert_called_once_with(b"UD1 PULSE 1\n")
+
+    def test_idle_animation_requires_opt_in_and_fresh_status(self):
+        self.lamps.receive(IDLE)
+        self.lamps.tick()
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True)
+        lamps.tick()
+        lamps.receive(IDLE)
+        self.now = 2
+        with self.assertRaises(ConnectionError):
+            lamps.tick()
+        self.link.write.assert_not_called()
+
+    @patch("hardware.soundboard_lamps.random.uniform", return_value=.34)
+    def test_click_priority_and_idle_pulses_do_not_queue(self, delay):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True)
+        idle = b"UD1 STATE 0------0 1 0000"
+        lamps.receive(idle)
+        lamps.click("R01")
+        lamps.tick()
+        self.link.write.assert_called_once_with(b"UD1 PULSE 8\n")
+        lamps.receive(ACK)
+        lamps.receive(b"UD1 STATE 0------P 1 0100")
+        self.now = .5
+        lamps.receive(idle)
+        self.now = 1.93
+        lamps.tick()
+        self.link.write.assert_called_once()
+        self.now = 1.95
+        lamps.tick()
+        lamps.tick()
+        self.assertEqual(self.link.write.call_args_list,
+                         [call(b"UD1 PULSE 8\n"), call(b"UD1 PULSE 1\n")])
+        self.assertEqual(lamps.completed, 1)
+        delay.assert_called_with(0, .34)
+
+    def test_single_enabled_channel_and_lost_ack(self):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True)
+        lamps.receive(b"UD1 STATE ---0---- 1 0000")
+        lamps.tick()
+        self.now = 1.1
+        with self.assertRaises(ConnectionError):
+            lamps.tick()
+        self.link.write.assert_called_once_with(b"UD1 PULSE 4\n")
 
     def test_refuse_non_scanning_uninitialized_active_or_locked_panel(self):
         for line in (b"UD1 STATE 00000000 0 0000", b"UD1 STATE ???????? 1 0000",

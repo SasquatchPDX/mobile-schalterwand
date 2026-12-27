@@ -1,5 +1,11 @@
 # Panel inventory and verification
 
+## Live Sound Board · 27 December 2026
+
+The owner approved the firmware update and panel startup for one pulse at a time. The Uno matched both original backups over all 32,768 bytes before installation. The waiting build in [UNO.md](UNO.md) was written and verified twice (5,046 bytes, HEX SHA-256 `d5857598d580fa3be64184a4070ca236d95fbef5eeb53451271966702785f6c4`). The emulator checked startup lockout, 14 complete snapshots, a switch change, a 249.2 ms pulse and rejection of fast repeats and steady lighting.
+
+The Pi 4 connected over USB-C Ethernet. The enabled service loaded all 60 clips, opened the headphone output and received pulse and idle confirmations on channels 3, 1, 4, 7 and 3 while reading scanner reports. A lamp command is not optical feedback. Physical light output, stereo orientation and automatic startup after a power cycle still need observation. Simultaneous lamps remain disabled. The offline Pi clock was aligned to the development PC for usage logging.
+
 ## Sound Board 0.3.1 · 27 December 2026
 
 The project microSD was identified by its partition layout, hostname and matching project SSH public key. Sound Board is in a separate folder on its boot volume. Use [the card launcher](INSTALL.md#sound-board). No boot settings or Arduino firmware changes are part of this update.

@@ -66,6 +66,6 @@ The Raspberry Pi 4 communicated with an Arduino Uno R3 over USB (`2341:0043`, 11
 
 The scanner allowed 50 ms for settling and required a sustained 20 ms high per drive. A full scan took about 420 ms. Reports every 50 ms repeated the latest readings.
 
-**The original Uno firmware was restored** and all 32,768 bytes matched the backups. The installed legacy sketch does not send UD1 reports. The selector scanner and lamp pulse tests used separate temporary builds. Continuous lighting and simultaneous scanning during gameplay remain unverified.
+The original Uno firmware was restored after the 19 December tests. On 27 December, all 32,768 bytes still matched the backups. The approved UD1 waiting build was then installed. Sound Board starts scanning and receives pulse acknowledgements while reading the selectors. It requests one 250 ms lamp pulse about every 1.6–2 seconds. Continuous or overlapping lighting remains disabled.
 
 See the [simulator map](simulator/static/panel-map.json), [hardware test record](docs/PANEL_MAP.md), [UD1 protocol and build notes](docs/UNO.md) and [Uno firmware](firmware/unter_druck/unter_druck.ino).

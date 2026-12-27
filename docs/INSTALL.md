@@ -39,6 +39,15 @@ sudo touch panel-approved
 sudo systemctl restart unter-druck-soundboard.service
 ```
 
+For random lamp feedback the service needs **both** `panel-approved` and `random-lamps-approved` in that directory. The second file must contain only the exact Uno USB serial number. Both files are already installed on the project Pi. For a replacement card, only after confirming that scanning and single lamp pulses are safe together, replace USB_SERIAL below and run
+
+```sh
+printf '%s\n' 'USB_SERIAL' | sudo tee random-lamps-approved
+sudo systemctl restart unter-druck-soundboard.service
+```
+
+The [waiting firmware](UNO.md#build-without-uploading) needs both files for automatic scanning. Receive-only startup cannot wake it.
+
 The service waits for the Uno and audio device before opening the serial port once. Missing or stale switch reports stop the game. Use `sudo journalctl -u unter-druck-soundboard.service -n 40` for diagnostics. To stop and disable it use `sudo systemctl disable --now unter-druck-soundboard.service`. To test the stereo jack from a terminal with the service stopped use `sh run.sh --mock --pi-jack`.
 
 To turn off USB networking, run `sudo rpi-usb-gadget off` from a local Pi terminal and reboot. If setup never reaches normal boot, power down and restore `cmdline.txt` from `cmdline.before-ud-usb` on the boot partition. The original boot settings are also backed up privately on the project PC.
@@ -71,9 +80,11 @@ python app.py soundboard --confirm-isolated --device N
 
 Replace N with the confirmed stereo output index. Omit `--device N` to use a soundcheck route saved in this installation. The keyboard test uses the same keys as the simulator. Test **1** on the left and **4** on the right. Add `--swap` if the cables are reversed. **M** mutes and **Q** or **Ctrl+C** stops. The explicit device starts at 0.06 gain. The maximum is 0.20.
 
-Use the last command only on the secured, isolated panel with the [measured mapping](../Control_Mapping.md) and a controller already reporting SW1–SW12. Opening the serial port can reset the Uno. Its last documented firmware was restored to the original silent sketch. This command does not flash it or send lamp commands. It exits if reports stop. The first stable readings establish the positions silently. Two matching valid reports confirm a change. The scanner can miss quick turns and cannot distinguish electrically identical detents, including 12 and 3 o’clock on the middle row.
+Use the last command only on the secured, isolated panel with the [measured mapping](../Control_Mapping.md). Opening the serial port can reset the Uno. By default the command is receive-only and needs a controller already reporting SW1–SW12. The legacy sketch is silent. The host exits if reports stop. The first stable readings establish the positions silently. Two matching valid reports confirm a change. The scanner can miss quick turns and cannot distinguish electrically identical detents, including 12 and 3 o’clock on the middle row.
 
-**Optional physical pulses** require a [combined UD1 controller](UNO.md) with the intended lamp channels enabled. The combined build has not been flashed or tested on this panel. Only after the owner verifies and approves single lamp pulses during scanning, append `--lamp-serial USB_SERIAL --confirm-lamp-pulses` to the physical Sound Board command. Replace USB_SERIAL with the exact Uno USB serial number. The same pulse limits apply. Muting audio leaves lamp feedback active. **Q** or **Ctrl+C** stops the session.
+**Optional physical pulses** require a [combined UD1 controller](UNO.md) with the intended lamp channels enabled. Only after the owner verifies and approves single lamp pulses during scanning, append `--lamp-serial USB_SERIAL --confirm-lamp-pulses` to the physical `--confirm-isolated` command. Replace USB_SERIAL with the exact Uno USB serial number. These options also let the host start a matching controller waiting for `UD1 SCAN`. Muting audio leaves lamp feedback active. **Q** or **Ctrl+C** stops the session.
+
+Add `--random-lamps` to pulse one enabled lamp for 250 ms about every 1.6–2 seconds between turns. Random selection avoids the previous lamp when another is available. Dial clicks take priority and share the 1.6-second minimum interval. Faster clicks still trigger audio without queuing flashes.
 
 To replace the library, put MP3 and WAV files under `sounds/` on the development PC and run `python -m audio.soundboard` with NumPy and FFmpeg available. Restart the simulator afterwards. Keep the originals and generated `audio/.cache/soundboard/` private. The index records relative source names and the prepared mono WAVs used for stereo positioning.
 
