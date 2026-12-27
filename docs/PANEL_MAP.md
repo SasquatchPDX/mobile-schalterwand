@@ -1,5 +1,19 @@
 # Panel inventory and verification
 
+## Sound Board 0.3.1 · 27 December 2026
+
+The project microSD was identified by its partition layout, hostname and matching project SSH public key. Sound Board is in a separate folder on its boot volume. Use [the card launcher](INSTALL.md#sound-board). No boot settings or Arduino firmware changes are part of this update.
+
+The following are Sound Board assignments in front view. Each group lists four lamp IDs in dial order.
+
+| Dials | Left | Inner left | Inner right | Right |
+|---|---|---|---|---|
+| R01–R04 | L01 | L04 | L05 | L08 |
+| R05–R08 | L02 | L04 | L05 | L07 |
+| R09–R12 | L02 | L03 | L06 | L07 |
+
+All 70 local tests passed, including fragmented UD1 replies, timeout handling, pulse timing, channel mapping and audio during the cooldown. The muted browser test also checked the left and right dial sounds and lamp responses. Hardware pulse commands are disabled by default. Combined operation still requires an owner-approved UD1 scanner with the matching lamp channels. Simulated responses and host tests do not establish that the real lamps light or that the physical speakers are oriented correctly.
+
 ## Sound Board 0.3.0 · 27 December 2026
 
 The development PC prepared 51 MP3 and nine WAV files from the private library. All 60 unit and integration tests passed locally, including synthetic Uno reports, left/right balance for all twelve dials, channel reversal, mute, shuffle and overload checks. The muted browser test passed for both scenarios. Blackout success and failure demos returned to idle.

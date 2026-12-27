@@ -1,10 +1,12 @@
 # UNTER DRUCK · Blackout and Sound Board
 
-The Raspberry Pi hosts the offline mission. The simulator runs the same mission on a computer without any hardware. The panel has 12 wired selectors and eight wired lamps. The four instrument windows are unwired. All 12 selector channels and eight lamp channels have been mapped on the physical Uno. The [replacement firmware and Pi console](docs/UNO.md) support individual lamp pulses. The game and Watch board keep USB receive-only.
+The Raspberry Pi hosts the offline mission. The simulator runs the same mission on a computer without any hardware. The panel has 12 mapped selectors and eight mapped lamps. The four instrument windows are unwired. Blackout and Watch board are receive-only. Sound Board sends lamp commands only with explicit approval and a compatible [UD1 controller](docs/UNO.md).
 
 ## Sound Board
 
 Open **Board Simulator.cmd** and select **Sound Board** beside Mission 01. Turn any dial to play a clip. The sound follows the knob’s position between the two speaker grilles. The display shows the dial number on the left and the clip number on the right. Select **Blackout** to return.
+
+On the prepared Pi card, run `sh /boot/firmware/unter-druck-soundboard/run.sh simulator`. Sound Board 0.3.1 pulses one nearby virtual lamp for 250 ms. Rapid turns keep triggering audio while pulses stay at least 1.6 seconds apart.
 
 The private library is prepared locally from `sounds/` and stays outside Git. On a new checkout, run `python -m audio.soundboard` with NumPy and FFmpeg installed before opening the simulator. The Pi can use the prepared library offline. See [Sound Board setup and controls](docs/INSTALL.md#sound-board).
 
@@ -40,7 +42,7 @@ The local server stops with Ctrl+C or after two minutes without a browser pollin
 
 Run `python app.py demo` to see a full scripted rescue without hardware or downloads. Run `python app.py mock` to play in a terminal. **S** starts, **R** powers reserve, **I** isolates, **2** sets trim to band and **V** verifies when requested. **Q** stops. Add `--device N` for sound after setup.
 
-**Panel status** · On the fresh Raspberry Pi OS Trixie card, the operator heard stereo tones and ERIKA clearly through the 3.5 mm jack at 80% system volume in a quiet room. The Uno appeared on COM5 in Windows and `/dev/ttyACM0` on the Pi. Passive checks received no bytes. Live play still requires switch reports and commissioning. No replacement firmware has been installed.
+**Panel status** · On the fresh Raspberry Pi OS Trixie card, the operator heard stereo tones and ERIKA clearly through the 3.5 mm jack at 80% system volume in a quiet room. The Uno appeared on COM5 in Windows and `/dev/ttyACM0` on the Pi. Switch scanning and lamp pulses were tested separately. The original silent firmware was restored. Combined operation remains untested and no combined firmware was flashed.
 
 - [Raspberry Pi installation and operator instructions](docs/INSTALL.md)
 - [Hardware inventory, tests and remaining checks](docs/PANEL_MAP.md)

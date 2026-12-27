@@ -63,7 +63,7 @@ class StereoTests(unittest.TestCase):
         mixer = Stereo([np.ones(512, dtype="f")] * 2, .06)
         link = Mock()
         link.read.side_effect = [wire(report(on)) for on in ([], [], [4], [4], [4], [4, 9], [4, 9])]
-        args = Mock(mock=False, device=5, gain=None, swap=False, port=None)
+        args = Mock(mock=False, device=5, gain=None, swap=False, port=None, lamp_serial=None)
         # Stop on the eighth poll, after two distinct switch changes.
         commands = iter([""] * 7 + ["q"])
         with patch("app.keyboard", return_value=nullcontext(commands.__next__)), \

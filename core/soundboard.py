@@ -10,6 +10,12 @@ SPEAKERS = (104, 522)
 DIALS = (104, 250, 378, 522, 104, 250, 378, 522, 104, 178, 454, 522)
 
 
+def lamp_for(dial):
+    """Front positions. Use the outer lamp of each close pair for the top row."""
+    lamps = (1, 4, 5, 8, 2, 4, 5, 7, 2, 3, 6, 7)
+    return f"L{lamps[int(dial[1:]) - 1]:02}"
+
+
 def channel_map():
     path = Path(__file__).resolve().parents[1] / "simulator/static/panel-map.json"
     rotaries = json.loads(path.read_text(encoding="utf-8"))["rotaries"]

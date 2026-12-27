@@ -10,13 +10,14 @@ PROFILE = Path(__file__).resolve().parents[1] / "config/panel_profile.json"
 
 
 class Reports:
-    def __init__(self):
+    def __init__(self, on_ud1=None):
         self.decoder = Decoder()
+        self.on_ud1 = on_ud1
         self.pending = {}
         self.errors = 0
 
     def feed(self, data):
-        for number, position in self.decoder.feed(data):
+        for number, position in self.decoder.feed(data, self.on_ud1):
             if self.decoder.bad_lines != self.errors:
                 self.pending.clear()
                 self.errors = self.decoder.bad_lines
@@ -33,9 +34,9 @@ class Reports:
 class Stream:
     """One connection generation. A timeout ends play; never auto-reconnect."""
 
-    def __init__(self, link):
+    def __init__(self, link, on_ud1=None):
         self.link = link
-        self.reports = Reports()
+        self.reports = Reports(on_ud1)
         self.last = time.monotonic()
         self.timeout = 9.0  # Initial cold start and two partial slow scans.
         self.period = None

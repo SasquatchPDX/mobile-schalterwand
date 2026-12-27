@@ -1,4 +1,4 @@
-# Blackout · Raspberry Pi operator guide
+# UNTER DRUCK · Raspberry Pi operator guide
 
 Run the Python game on the Raspberry Pi 4. Connect the Uno to the Pi over USB serial. The speakers use USB-A for power and a separate 3.5 mm cable for sound. Plug that cable into the Pi 4's stereo audio jack. The Pi needs no GPIO connection, cloud account, monitor or network during play. Setup uses a terminal and package downloads. No installer step flashes the Uno.
 
@@ -27,6 +27,16 @@ For Windows development use `py -m venv .venv`, then `.\.venv\Scripts\python.exe
 
 ## Sound Board
 
+On the prepared microSD, open a Pi terminal and run
+
+```sh
+cd /boot/firmware/unter-druck-soundboard
+sh run.sh verify
+sh run.sh simulator
+```
+
+Select **Sound Board** in the browser. Version 0.3.1 pulses one nearby virtual lamp for 250 ms. Each pulse starts at least 1.6 seconds after the previous one. Faster changes still play audio. For native playback, use `sh run.sh devices`, then `sh run.sh --mock --device N` to test the keyboard. Use `sh run.sh --confirm-isolated --device N` only with the panel conditions below. The launcher installs no software.
+
 **Scenario 02** is free play. Each change picks a new clip from a shuffled deck. All clips, including the clock recordings, are dial sounds. Nothing plays on a timer. The deck plays through before repeating. The same dial replaces its previous clip. Up to four different dials can play together, with the oldest fading out on the fifth.
 
 Open **Board Simulator.cmd** and click **Sound Board** beside the mission number. Click any of the twelve dials or press **1234 / ASDF / ZXCV** for the three rows, left to right. **M** mutes and clears playback. **Reset** silences all clips. The stereo marker shows the latest dial’s position. The outer knobs play from one speaker and the inner knobs blend both channels using the faceplate coordinates. R10 and R11 pan farther out than R02 and R03.
@@ -42,6 +52,8 @@ python app.py soundboard --confirm-isolated --device N
 Replace N with the confirmed stereo output index. Omit `--device N` to use a soundcheck route saved in this installation. The keyboard test uses the same keys as the simulator. Test **1** on the left and **4** on the right. Add `--swap` if the cables are reversed. **M** mutes and **Q** or **Ctrl+C** stops. The explicit device starts at 0.06 gain. The maximum is 0.20.
 
 Use the last command only on the secured, isolated panel with the [measured mapping](../Control_Mapping.md) and a controller already reporting SW1–SW12. Opening the serial port can reset the Uno. Its last documented firmware was restored to the original silent sketch. This command does not flash it or send lamp commands. It exits if reports stop. The first stable readings establish the positions silently. Two matching valid reports confirm a change. The scanner can miss quick turns and cannot distinguish electrically identical detents, including 12 and 3 o’clock on the middle row.
+
+**Optional physical pulses** require a [combined UD1 controller](UNO.md) with the intended lamp channels enabled. The combined build has not been flashed or tested on this panel. Only after the owner verifies and approves single lamp pulses during scanning, append `--lamp-serial USB_SERIAL --confirm-lamp-pulses` to the physical Sound Board command. Replace USB_SERIAL with the exact Uno USB serial number. The same pulse limits apply. Muting audio leaves lamp feedback active. **Q** or **Ctrl+C** stops the session.
 
 To replace the library, put MP3 and WAV files under `sounds/` on the development PC and run `python -m audio.soundboard` with NumPy and FFmpeg available. Restart the simulator afterwards. Keep the originals and generated `audio/.cache/soundboard/` private. The index records relative source names and the prepared mono WAVs used for stereo positioning.
 

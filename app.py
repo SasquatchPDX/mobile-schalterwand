@@ -1,4 +1,4 @@
-"""UNTER DRUCK host. All serial access is receive-only."""
+"""UNTER DRUCK host. Serial is receive-only unless Sound Board pulses are explicitly enabled."""
 import argparse
 from contextlib import contextmanager, closing, ExitStack
 import os
@@ -11,7 +11,7 @@ from core.mission import Mission, NEUTRAL
 from hardware.panel import PROFILE, ROLES, Profile, Stream, commission
 from hardware.uno import find_uno, monitor, open_port
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 
 @contextmanager
@@ -143,6 +143,7 @@ def sound_board(args):
         raise ValueError("Use an interactive terminal for Sound Board keyboard input.")
     from audio import stereo, soundboard
     from core.soundboard import Clicks, SoundBoard
+    from hardware.soundboard_lamps import ClickLamps
 
     files = soundboard.library()
     board = SoundBoard(len(files))
@@ -150,15 +151,18 @@ def sound_board(args):
     device, gain = route.resolve() if args.device is None else (args.device, .06)
     mixer, output = stereo.stream(files, device, args.gain if args.gain is not None else gain, args.swap)
     keys = "1234asdfzxcv"
+    lamps = None
     with ExitStack() as stack:
         stack.enter_context(output)
         key = stack.enter_context(keyboard())
         if args.mock:
             print("Virtual dials by row: 1 2 3 4 / A S D F / Z X C V")
         else:
-            device = find_uno(args.port)
+            device = find_uno(args.port, args.lamp_serial)
             link = stack.enter_context(open_port(device))
-            panel = Stream(link)
+            if args.lamp_serial:
+                lamps = ClickLamps(link)
+            panel = Stream(link, lamps.receive if lamps else None)
             print(f"Waiting for SW1–SW12 reports on {device.device}.")
         print(f"Sound Board · {len(files)} clips · M mute, Q stop", flush=True)
         while output.active:
@@ -172,10 +176,14 @@ def sound_board(args):
                 changes = [f"R{keys.index(command)+1:02}"] if command and command in keys else []
             else:
                 frame = panel.poll()
+                if lamps:
+                    lamps.check()
                 changes = clicks.feed(frame) if frame else []
-            if not mixer.muted:
-                for dial in changes:
+            for dial in changes:
+                if not mixer.muted:
                     mixer.events.append(board.click(dial))
+                if lamps:
+                    lamps.click(dial)
             time.sleep(.005)
         raise ConnectionError("Stereo output stopped.")
 
@@ -200,6 +208,9 @@ def main():
     source.add_argument("--confirm-isolated", action="store_true",
                         help="Listen to the isolated panel. Opening USB can reset the Uno.")
     board.add_argument("--swap", action="store_true", help="Reverse speaker channels")
+    board.add_argument("--lamp-serial", help="Exact USB serial of the approved combined UD1 controller")
+    board.add_argument("--confirm-lamp-pulses", action="store_true",
+                       help="Owner has verified and approved lamp pulses while scanning on this panel")
     live = modes.add_parser("play", help="Commissioned controller and speakers")
     modes.add_parser("check", help="Check saved audio and USB identities without playback or serial I/O")
     listen = modes.add_parser("monitor", help="Passively display recognized switch reports")
@@ -228,6 +239,9 @@ def main():
             simulator.error("--allow-panel also requires --confirm-isolated")
         launch(args.port, not args.no_browser, allow_panel=args.allow_panel)
     elif args.mode == "soundboard":
+        if args.lamp_serial is not None or args.confirm_lamp_pulses:
+            if args.mock or not (args.lamp_serial and args.lamp_serial.strip() and args.confirm_lamp_pulses):
+                board.error("Lamp pulses require --confirm-isolated, --lamp-serial and --confirm-lamp-pulses")
         sound_board(args)
     elif args.mode == "devices":
         from serial.tools.list_ports import comports

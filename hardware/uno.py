@@ -44,8 +44,11 @@ class Decoder:
         for line in lines:
             yield line.removesuffix(b"\r")
 
-    def feed(self, chunk):
+    def feed(self, chunk, on_ud1=None):
         for line in self.lines(chunk):
+            if on_ud1 is not None and line.startswith(b"UD1 "):
+                on_ud1(line)
+                continue
             if STATE.fullmatch(line):
                 continue  # Heartbeats can occur between any two SW records.
             match = POSITION.fullmatch(line)

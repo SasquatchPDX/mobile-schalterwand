@@ -4,7 +4,7 @@ import time
 
 from audio.player import lines
 from core.mission import Mission, NEUTRAL, T, HZ
-from core.soundboard import SoundBoard
+from core.soundboard import SoundBoard, lamp_for
 from hardware.panel import Reports, ROLES
 from simulator.panel import DOWN, SIDE, UP, VirtualPanel
 
@@ -38,6 +38,8 @@ class Board:
         self.profile = self.panel.profile(self.reduced, preserve)
         self.trigger = None
         self.last_trigger = None
+        self.pulse_lamp = ""
+        self.pulse_start = -math.inf
         if self.soundboard:
             for rotary in self.panel.rotaries:
                 rotary.role = "unused"
@@ -103,6 +105,11 @@ class Board:
             if self.connected and self.soundboard:
                 self.read()
                 self.trigger = self.last_trigger = self.soundboard.click(component)
+                # Use wall time even if Blackout was running at 12×. Drop
+                # excess pulses rather than replaying them after the click.
+                if self.last - self.pulse_start >= 1.6:
+                    self.pulse_lamp = lamp_for(component)
+                    self.pulse_start = self.last
                 self.transcript.append(f"{component} · Clip {self.trigger['clip'] + 1}")
             elif self.connected:
                 self.apply_snapshot(self.read())
@@ -134,9 +141,11 @@ class Board:
             self.speed = value
         elif action == "pause" and self.connected:
             self.paused = not self.paused
+            self.pulse_lamp = ""
         elif action == "link":
             if self.connected:
                 self.connected = False
+                self.pulse_lamp = ""
                 self.paused = False
                 self.generation += 1
                 self.frame = ""
@@ -204,6 +213,9 @@ class Board:
         duration = {"ORIENTATION": T["orientation"] / HZ, "CHECK": T["verify_dwell"] / HZ,
                     "FAIL": 15, "WIN": 15}.get(g.phase)
         trigger, self.trigger = self.trigger, None
+        pulse = None
+        if self.soundboard:
+            pulse = self.pulse_lamp if self.clock() - self.pulse_start < .25 else ""
         return dict(samples=self.samples, soundboard=bool(self.soundboard),
                     trigger=trigger, lastTrigger=self.last_trigger,
                     phase=g.phase if self.connected else "OFFLINE", power=round(g.power, 1),
@@ -215,4 +227,4 @@ class Board:
                     activeRole=role, verify=self.mapped.get("verify", False),
                     frame=self.frame, active=active, message=message, events=events,
                     lines=self.lines, transcript=list(self.transcript),
-                    **self.panel.state(g, self.mapped, role_number, self.connected))
+                    **self.panel.state(g, self.mapped, role_number, self.connected, pulse))

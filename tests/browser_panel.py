@@ -122,12 +122,14 @@ def exercise(page):
     if page.is_visible("#scenario"):
         page.click("#scenario")
         wait("current.soundboard")
-        for dial, side in (("R01", 0), ("R12", 1)):
+        for dial, side, lamp in (("R01", 0, "L01"), ("R12", 1, "L07")):
             page.click("#resetButton")
             wait("!current.lastTrigger")
             page.click(f"#{dial} .dial")
             wait(f"current.lastTrigger?.dial === '{dial}'")
+            wait(f"document.getElementById('{lamp}').style.getPropertyValue('--light') === '1'")
             wait(f"audio.levels()[{side}] > .001 && audio.levels()[{1-side}] < .00001")
+            wait("current.lamps.every(l => !l.lit)")
         page.click("#scenario")
         wait("!current.soundboard && !audio.samples.size")
     for channel, index in (("SPK_L", 0), ("SPK_R", 1)):

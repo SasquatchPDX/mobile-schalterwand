@@ -38,7 +38,9 @@ python3 -m hardware.lamps --serial USB_SERIAL --bench
 
 The first command reads status. The bench console accepts FRONT 1 through FRONT 8, SWEEP for the camera-verified left-to-right sequence, PULSE 1 through PULSE 8 for raw channels, STATUS, STOP and QUIT. Ctrl+C interrupts a sweep. After an output request the console sends STOP before closing where possible. If communication fails, verify idle visually. Loss of power or a reset can leave unknown register states.
 
-Use Watch board separately for receive-only diagnostics. Only one program should own the port. The game host has no automatic lamp output enabled.
+Use Watch board separately for receive-only diagnostics. Only one program should own the port. Blackout and Watch board never send lamp commands.
+
+[Sound Board 0.3.1](INSTALL.md#sound-board) defaults to receive-only. Optional pulses require the exact USB serial, confirmed isolation and owner approval for combined scanning and pulses. The host waits for a scanning UD1 status with idle outputs, skips disabled channels, and sends one 250 ms pulse at most every 1.6 seconds. It checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session. The firmware controls the pulse duration.
 
 ## Wire protocol
 

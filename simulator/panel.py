@@ -135,7 +135,7 @@ class VirtualPanel:
                      if kind == "lamp" or "manual" in changes else config[key])
             self.last_lamps.pop(component, None)
 
-    def lights(self, game, mapped, active, connected):
+    def lights(self, game, mapped, active, connected, pulse=None):
         # Fixed annunciator order, independent of the rotary assigned to each role.
         confirmed = (mapped["start"], game.reserve, game.isolated, game.trim == 60,
                      game.phase in ("CHECK", "WIN"), game.phase in ("VERIFY", "CHECK", "WIN"),
@@ -144,7 +144,10 @@ class VirtualPanel:
         for i, (component, config) in enumerate(self.lamps.items(), 1):
             mode = config["mode"]
             if not connected:
-                mode = "on" if i == 7 else "off"
+                mode = "on" if pulse is None and i == 7 else "off"
+            elif mode == "auto" and pulse is not None:
+                # Sound Board has no standby or fault lamp. An empty ID is dark.
+                mode = "on" if component == pulse else "off"
             elif mode == "auto":
                 mode = "blink" if active == i else ("on" if confirmed[i - 1] else "off")
             lit = mode != "off" and config["brightness"] > 0
@@ -154,7 +157,7 @@ class VirtualPanel:
             lamps.append(dict(id=component, **config, lit=lit, blinking=lit and mode == "blink"))
         return lamps
 
-    def state(self, game, mapped, active, connected):
+    def state(self, game, mapped, active, connected, pulse=None):
         readings = dict(power=game.power, strain=game.strain, capacity=game.capacity,
                         trim=game.trim, time=100 * game.remaining * HZ / T["deadline"], off=0)
         meters = []
@@ -162,5 +165,5 @@ class VirtualPanel:
             reading = readings.get(config["source"], config["manual"])
             meters.append(dict(id=component, **config, value=round(reading, 1) if connected else 0))
         return dict(rotaries=[r.state() for r in self.rotaries],
-                    lamps=self.lights(game, mapped, active, connected), meters=meters,
+                    lamps=self.lights(game, mapped, active, connected, pulse), meters=meters,
                     speakers=["SPK_L", "SPK_R"], history=list(self.history))
