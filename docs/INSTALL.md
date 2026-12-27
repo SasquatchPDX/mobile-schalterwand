@@ -48,7 +48,11 @@ sudo systemctl restart unter-druck-soundboard.service
 
 The [waiting firmware](UNO.md#build-without-uploading) needs both files for automatic scanning. Receive-only startup cannot wake it.
 
-The standalone service uses `--pi-jack --gain 1.00`. The operator selected 90% in PipeWire for the Pi headphone jack. This is separate from application gain. The gain ramps up over the first quarter second of audio. Linked stereo limiting preserves the 0.20 peak ceiling. To troubleshoot silence, turn a dial and look for the first non-silent block in the service journal. Check the speaker USB power, the volume knob and the stereo plug in the Pi headphone jack.
+The standalone service uses `--pi-jack --gain 1.00 --swap`. The operator selected 100% in PipeWire for the Pi headphone jack. The Pi signal ramps up over the first second of audio. At full gain, the stereo mixer adds 4 dB before limiting peaks to 0.60, leaving headroom for the headphone mixer’s 4 dB boost. Start lower on another speaker system.
+
+For live changes, edit `~/.config/unter-druck/soundboard.json` as the Pi operator. The installed settings are `{"gain":1.0,"swap":true}`. Set gain above 0 and at most 1, and set swap to true or false. The service checks twice a second. Changes take effect during playback. Invalid settings leave the last valid mix in place. Removing the file restores the launch settings. No reboot or service restart is needed.
+
+ To troubleshoot silence, turn a dial and look for the first non-silent block in the service journal. Check the speaker USB power, the volume knob and the stereo plug in the Pi headphone jack.
 
 For **paired pulses**, keep both files and add `lamp-pairs-approved` in the same directory. It must contain the same exact Uno USB serial as `random-lamps-approved`. The owner verified two simultaneous 250 ms pulses on this panel. On a replacement, verify that load and the [pair-enabled firmware](UNO.md#build-without-uploading) first. Then run
 
@@ -95,7 +99,7 @@ Use the last command only on the secured, isolated panel with the [measured mapp
 
 Add `--random-lamps` for single pulses between turns. On the approved paired setup, use `--random-lamps --lamp-pairs` for two distinct lamps together for 250 ms every 1.6 seconds. The eight lamps receive random assignments on startup and recur every 2, 3, 4, 6 or 8 beats. When the cooldown allows, a dial click takes priority with its assigned lamp and a random second lamp. Faster clicks still trigger audio without queuing flashes.
 
-On the project Pi, `--lamp-chase` adds forward, reverse and shuffled sweeps to the paired mode. Each sweep has eight staggered steps and one paired accent. Use this flag only with the STEP-capable build.
+The project Pi runs `--lamp-burst` with the short-pulse firmware. It mixes crossing pairs, zigzags, inward and outward patterns, and randomized jumps. A turn can select the next eligible lamp. The earlier `--lamp-chase` mode requires the STEP firmware.
 
 Playback copies are normalized to −16 LUFS integrated, with a −2 dBTP true peak target. The stereo mixer also limits its output after panning. Source files stay untouched.
 

@@ -10,11 +10,11 @@ from hardware.uno import STATE
 class ClickLamps:
     """Only for an explicitly approved, serial-matched UD1 panel.
 
-    The firmware ends pulses after 250 ms, including when the host disconnects.
+    The firmware ends pulses within 250 ms, including when the host disconnects.
     Never queue delayed flashes or retransmit an unacknowledged pulse.
     """
     def __init__(self, link, clock=time.monotonic, *, random_lamps=False, lamp_pairs=False,
-                 lamp_chase=False):
+                 lamp_chase=False, lamp_burst=False):
         self.link = link
         self.link.write_timeout = .1
         self.channels = front_order()
@@ -26,6 +26,7 @@ class ClickLamps:
         self.random_lamps = random_lamps
         self.lamp_pairs = lamp_pairs
         self.lamp_chase = lamp_chase
+        self.lamp_burst = lamp_burst
         self.sweep = []
         self.follow = None
         self.recent = {}
@@ -94,7 +95,7 @@ class ClickLamps:
     def click(self, dial):
         self.check()
         channel = self.channels[int(lamp_for(dial)[1:]) - 1]
-        if self.lamp_chase and self.idle == "00000000":
+        if self.lamp_burst or (self.lamp_chase and self.idle == "00000000"):
             # Bias the next beat only. Never replay a queue of old turns.
             self.dial_hint = (channel, self.clock() + .86)
             return
@@ -107,6 +108,12 @@ class ClickLamps:
         """Called after dial changes on fresh scanner frames only."""
         self.check()
         if not self.random_lamps or self.phase != "idle":
+            return
+        if self.lamp_burst:
+            if self.idle != "00000000":
+                raise ConnectionError("Short pulses require all eight commissioned lamps.")
+            if self.clock() >= self.next_start:
+                self._burst()
             return
         if self.lamp_chase and self.idle == "00000000":
             self._chase()
@@ -124,6 +131,25 @@ class ClickLamps:
             self.beat = (self.beat + 1) % 24
         else:
             self._pulse(self._pick())
+
+    def _burst(self):
+        # Front positions, independent of the reversed controller numbering.
+        if not self.sweep:
+            inward = [(0, 7), (1, 6), (2, 5), (3, 4)]
+            crossing = [(0, 4), (1, 5), (2, 6), (3, 7)]
+            zigzag = [(i,) for i in (0, 5, 2, 7, 3, 6, 1, 4)]
+            jumps = random.sample(range(8), 8)
+            scatter = [jumps[:2], jumps[2:3], jumps[3:5], jumps[5:6], jumps[6:]]
+            groups = [inward, zigzag, crossing, scatter]
+            random.shuffle(groups)
+            for group in groups:
+                self.sweep.extend(group if random.getrandbits(1) else group[::-1])
+        positions = self.sweep.pop(0)
+        now = self.clock()
+        targets = [self._choose(self.channels[positions[0]], now)]
+        if len(positions) == 2:
+            targets.append(self._choose(self.channels[positions[1]], now, targets[0]))
+        self._send("DUO" if len(targets) == 2 else "TAP", targets)
 
     def _chase(self):
         now = self.clock()
@@ -190,7 +216,9 @@ class ClickLamps:
             raise ConnectionError("Incomplete UD1 pulse command. Check lamp state.")
         self.deadline = self.clock() + 1
         # Leave USB scheduling margin above the pair firmware's 1600 ms limit.
-        if verb != "NEXT":
+        if verb in ("TAP", "DUO"):
+            self.next_start = self.clock() + .42
+        elif verb != "NEXT":
             self.next_start = self.clock() + (1.62 if self.lamp_pairs else 1.6)
         for n in pulsing:
             self.recent[n] = self.clock() + 1.62

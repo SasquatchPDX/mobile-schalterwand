@@ -191,6 +191,30 @@ class ClickLampTests(unittest.TestCase):
         lamps.tick()
         self.link.write.assert_called_once_with(b"UD1 STEP 8\n")
 
+    def test_short_pulses_limit_each_channel_and_match_dial(self):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True,
+                           lamp_pairs=True, lamp_burst=True)
+        lamps.receive(IDLE)
+        starts = {}
+        lamps.click("R01")
+        for i in range(120):
+            self.now = i * .45
+            lamps.tick()
+            if not i:
+                self.assertIn(8, lamps.pulsing)
+            self.assertIn(len(lamps.pulsing), (1, 2))
+            for n in lamps.pulsing:
+                self.assertGreaterEqual(self.now - starts.get(n, -2), 1.6)
+                starts[n] = self.now
+            lamps.receive(f"UD1 OK {lamps.targets} P".encode())
+            modes = "".join("P" if n in lamps.pulsing else "0" for n in range(1, 9))
+            lamps.receive(f"UD1 STATE {modes} 1 0000".encode())
+            lamps.receive(IDLE)
+            self.now += .39
+            lamps.tick()
+            self.assertEqual(self.link.write.call_count, i + 1)
+        self.assertEqual(len(starts), 8)
+
     def test_refuse_non_scanning_uninitialized_active_or_locked_panel(self):
         for line in (b"UD1 STATE 00000000 0 0000", b"UD1 STATE ???????? 1 0000",
                      LEFT, b"UD1 STATE -------- 1 0000"):

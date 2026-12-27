@@ -2,32 +2,55 @@
 from contextlib import nullcontext
 import subprocess
 import threading
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 import app
 try:
     import numpy as np
-    from audio.stereo import PiJack, Stereo
+    from audio.stereo import LiveSettings, PiJack, Stereo
 except ImportError:
     np = None
 
 
 @unittest.skipIf(np is None, "Install NumPy to test Pi stereo output")
 class PiJackTests(unittest.TestCase):
+    def test_live_gain_and_swap_during_a_clip(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "settings.json"
+            settings = LiveSettings(path, .10, False)
+            mixer = Stereo([np.ones(1440, dtype="f")], .10, pi_output=True)
+            block = np.empty((480, 2), dtype="f")
+            mixer.events.append(dict(dial="R01", pan=-1, clip=0))
+            mixer.fill(block, 480, None, None)
+            np.testing.assert_allclose(block[0], [.10, 0])
+            path.write_text('{"gain":0.18,"swap":true}')
+            settings.poll(mixer)
+            mixer.fill(block, 480, None, None)
+            np.testing.assert_allclose(block[0], [0, .18])
+            path.unlink()
+            settings.due = 0
+            settings.poll(mixer)
+            mixer.fill(block, 480, None, None)
+            np.testing.assert_allclose(block[0], [.1, 0])
+
     def test_pi_higher_gain_ramps_and_limits_peaks(self):
-        mixer = Stereo([np.full(14400, .1, dtype="f"), np.ones(480, dtype="f")],
+        mixer = Stereo([np.full(48000, .1, dtype="f"), np.ones(480, dtype="f")],
                        1.0, pi_output=True)
         out = np.empty((480, 2), dtype="f")
         mixer.events.append(dict(dial="R01", pan=-1, clip=0))
         mixer.fill(out, 480, None, None)
         self.assertAlmostEqual(out[0, 0], .016)
-        for _ in range(26):
+        for _ in range(99):
             mixer.fill(out, 480, None, None)
-        self.assertAlmostEqual(out[-1, 0], .100)
+        self.assertAlmostEqual(out[-1, 0], .1 * 10 ** (4 / 20))
         mixer.events.append(dict(dial="R01", pan=-1, clip=1))
         mixer.fill(out, 480, None, None)
-        self.assertLessEqual(np.max(abs(out)), .200001)
+        self.assertGreater(np.max(abs(out)), .59)
+        self.assertLessEqual(np.max(abs(out)), .600001)
+        self.assertLess(np.max(abs(out)) * 10 ** (4 / 20), 1)
         with self.assertRaises(ValueError):
             Stereo([], 1.01, pi_output=True)
 

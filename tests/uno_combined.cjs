@@ -1,8 +1,9 @@
 // Host-only smoke test of the delayed-scan, pulse-only Uno HEX with all eight channels.
-// Set NODE_PATH to dist/sim/node_modules, then run node tests/uno_combined.cjs <hex>.
+// Set NODE_PATH to dist/sim/node_modules, then run node tests/uno_combined.cjs <hex> [burst].
 const avr = require('avr8js');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const burst = process.argv[3] === 'burst';
 
 const hz = 16e6;
 const program = new Uint16Array(16384);
@@ -50,13 +51,22 @@ latch.addListener((value, old) => {
 });
 
 // Every channel must be locked before SCAN. Pulse during the first drive of scan two.
+const locked = 'ERR LOCKED', rate = 'ERR RATE';
+const schedule = burst ? [
+  [40, 'PULSE 8', locked], [80, 'PAIR 8 7', locked], [120, 'STEP 8', locked],
+  [160, 'NEXT 7', locked], [200, 'ON 1', locked],
+  [474, 'TAP 8', 'OK 8 P'], [650, 'TAP 7', rate], [920, 'TAP 8', rate],
+  [1035, 'TAP 7', 'OK 7 P'], [2785, 'DUO 8 7', 'OK 8 7 P'],
+  [2900, 'DUO 8 7', rate], [3300, 'DUO 8 7', rate],
+] : [
+  [474, 'PAIR 8 7', 'OK 8 7 P'], [550, 'PULSE 2', rate], [785, 'ON 1', locked],
+  [2180, 'STEP 8', 'OK 8 P'], [2600, 'NEXT 7', rate], [3000, 'NEXT 7', 'OK 7 P'],
+  [3050, 'NEXT 7', rate], [3450, 'PAIR 8 7', rate],
+];
 const commands = [
-  ...Array.from({length: 8}, (_, i) => [20 * (i + 1), 'UD1 PULSE ' + (i + 1) + '\n']),
-  [scanMs - 4, 'UD1 SCAN\n'], [scanMs + 474, 'UD1 PAIR 8 7\n'],
-  [scanMs + 550, 'UD1 PULSE 2\n'], [scanMs + 785, 'UD1 ON 1\n'],
-  [scanMs + 2180, 'UD1 STEP 8\n'], [scanMs + 2600, 'UD1 NEXT 7\n'],
-  [scanMs + 3000, 'UD1 NEXT 7\n'], [scanMs + 3050, 'UD1 NEXT 7\n'],
-  [scanMs + 3450, 'UD1 PAIR 8 7\n'],
+  ...Array.from({length: 8}, (_, i) => [20 * (i + 1), 'UD1 ' + (burst ? 'TAP ' : 'PULSE ') + (i + 1) + '\n']),
+  [scanMs - 4, 'UD1 SCAN\n'],
+  ...schedule.map(([ms, cmd]) => [scanMs + ms, 'UD1 ' + cmd + '\n']),
 ];
 let sent = 0;
 while (cpu.cycles < 16000 * (scanMs + 3550)) {
@@ -71,13 +81,14 @@ while (cpu.cycles < 16000 * (scanMs + 3550)) {
   avr.avrInstruction(cpu);
   cpu.tick();
 }
-assert.deepEqual(edges.map(e => e.lit), [0, pair, 0, left, 0, next, 0]);
+assert.deepEqual(edges.map(e => e.lit), burst ? [0, left, 0, next, 0, pair, 0] : [0, pair, 0, left, 0, next, 0]);
 assert.equal(edges[1].drive, 0x8000, 'Pulse must preserve the active matrix drive');
-const durations = [474, 2180, 3000].map((start, i) => {
+const durations = schedule.filter(([, , reply]) => reply.startsWith('OK')).map(([start, cmd], i) => {
   const on = edges[2 * i + 1].ms;
   const duration = edges[2 * i + 2].ms - on;
   assert.ok(on >= scanMs + start && on < scanMs + start + 10, 'Unexpected pulse start');
-  assert.ok(Math.abs(duration - 250) < 2, 'Unexpected pulse duration');
+  const expected = burst ? (cmd.startsWith('DUO') ? 60 : 120) : 250;
+  assert.ok(Math.abs(duration - expected) < 2, 'Unexpected pulse duration');
   return duration.toFixed(2);
 });
 const cycle = drives.flatMap(d => [d, 0]);
@@ -86,8 +97,7 @@ const lines = output.split('\r\n');
 const replies = lines.filter(s => s.startsWith('UD1 '));
 assert.match(lines[0], /^UD1 STATE [?]{8} 0 [01]{4}$/);
 assert.deepEqual(replies.filter(s => /^UD1 (OK|ERR)/.test(s)),
-  [...Array(8).fill('UD1 ERR LOCKED'), 'UD1 OK SCAN', 'UD1 OK 8 7 P', 'UD1 ERR RATE', 'UD1 ERR LOCKED',
-   'UD1 OK 8 P', 'UD1 ERR RATE', 'UD1 OK 7 P', 'UD1 ERR RATE', 'UD1 ERR RATE']);
+  [...Array(8).fill('UD1 ERR LOCKED'), 'UD1 OK SCAN', ...schedule.map(([, , reply]) => 'UD1 ' + reply)]);
 const scan = lines.indexOf('UD1 OK SCAN');
 assert.ok(!lines.slice(0, scan).some(line => line.startsWith('SW')));
 assert.match(lines[scan + 1], /^UD1 STATE 00000000 1 [01]{4}$/);
@@ -104,4 +114,5 @@ const row = Array.from({length: 12}, (_, i) => 'SW' + (i + 1) + ': Up');
 assert.deepEqual(switches.slice(0, 12), row);
 row[0] = 'SW1: Down';
 assert.deepEqual(switches.slice((frames - 1) * 12, frames * 12), row);
-console.log(`Combined UD1 passed: ${frames} snapshots, SW1 change, PAIR/STEP/NEXT ${durations.join('/')} ms, RATE and LOCKED.`);
+const modes = burst ? 'TAP/TAP/DUO' : 'PAIR/STEP/NEXT';
+console.log(`Combined UD1 passed: ${frames} snapshots, SW1 change, ${modes} ${durations.join('/')} ms, RATE and LOCKED.`);

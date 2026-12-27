@@ -1,5 +1,9 @@
 # Panel inventory and verification
 
+## Short pulses and live audio · 27 December 2026
+
+The 5,822-byte short-pulse application verified on the Uno. Emulation confirmed 119–121 ms single flashes, 60 ms pairs, rate limits and command lockouts. The controller acknowledged eight live pair commands and subsequent idle states. The headphone mixer and soundboard gain both reached 100%. The Pi read the live gain and swap file without changing the service PID. Across all clips, estimated median RMS gain after the initial ramp was 9.3 dB over the earlier 90% Pi output and 0.20 peak limit. Physical loudness and left/right placement need listener confirmation.
+
 ## Normalized playback and lamp sweeps · 27 December 2026
 
 All 60 playback copies measured between −16.01 and −15.98 LUFS after processing. Highest true peak was −2.03 dBTP. Original checksums and clip mappings were unchanged. The service runs at gain 1.00 with a linked 0.20 peak ceiling. PipeWire reported 90% on bcm2835 Headphones.

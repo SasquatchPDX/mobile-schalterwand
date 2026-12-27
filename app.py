@@ -156,6 +156,9 @@ def sound_board(args):
         mixer, output = stereo.stream(files, device, args.gain if args.gain is not None else gain, args.swap)
     keys = "1234asdfzxcv"
     lamps = None
+    settings = None
+    if args.device is None and args.pi_jack and args.live_audio:
+        settings = stereo.LiveSettings(args.live_audio, .06 if args.gain is None else args.gain, args.swap)
     usage = Usage("keyboard" if args.mock else "panel")
     with ExitStack() as stack:
         stack.enter_context(output)
@@ -167,11 +170,13 @@ def sound_board(args):
             link = stack.enter_context(open_port(device))
             if args.lamp_serial:
                 lamps = ClickLamps(link, random_lamps=args.random_lamps, lamp_pairs=args.lamp_pairs,
-                                   lamp_chase=args.lamp_chase)
+                                   lamp_chase=args.lamp_chase, lamp_burst=args.lamp_burst)
             panel = Stream(link, lamps.receive if lamps else None)
             print(f"Waiting for SW1–SW12 reports on {device.device}.")
         print(f"Sound Board · {len(files)} clips · M mute, Q stop", flush=True)
         while output.active:
+            if settings:
+                settings.poll(mixer)
             command = key()
             if command == "q":
                 return
@@ -225,6 +230,9 @@ def main():
                        help="Panel verified for two simultaneous 250 ms pulses during scanning")
     board.add_argument("--lamp-chase", action="store_true",
                        help="Alternate staggered sweeps and paired accents on STEP-capable firmware")
+    board.add_argument("--lamp-burst", action="store_true",
+                       help="Short moving singles and pairs on TAP/DUO firmware")
+    board.add_argument("--live-audio", help="Optional Pi gain and swap JSON file")
     board.add_argument("--confirm-lamp-pulses", action="store_true",
                        help="Owner has verified and approved lamp pulses while scanning on this panel")
     live = modes.add_parser("play", help="Commissioned controller and speakers")
@@ -259,8 +267,10 @@ def main():
             simulator.error("--allow-panel also requires --confirm-isolated")
         launch(args.port, not args.no_browser, allow_panel=args.allow_panel)
     elif args.mode == "soundboard":
-        if args.lamp_chase and not args.lamp_pairs:
-            board.error("--lamp-chase requires --lamp-pairs")
+        if (args.lamp_chase or args.lamp_burst) and not args.lamp_pairs:
+            board.error("Moving patterns require --lamp-pairs")
+        if args.lamp_chase and args.lamp_burst:
+            board.error("Select only the pattern supported by the installed firmware")
         if args.lamp_pairs and not args.random_lamps:
             board.error("--lamp-pairs requires --random-lamps and an approved paired-lamp controller")
         if args.lamp_serial is not None or args.confirm_lamp_pulses or args.random_lamps:

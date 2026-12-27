@@ -19,6 +19,10 @@
 #ifndef UD_PAIR
 #define UD_PAIR 0
 #endif
+#ifndef UD_BURST
+#define UD_BURST 0
+#endif
+static_assert(!UD_BURST || UD_PAIR, "Short pulses require the commissioned pair build");
 static_assert(!UD_PAIR || (UD_WAIT && UD_CHANNELS == 255), "Pairs require the commissioned waiting build");
 static_assert(!UD_WAIT || (UD_SCAN && !UD_TIMING && !UD_RUN), "Wait mode requires pulse-only scanner");
 static_assert(!UD_TIMING || (UD_SCAN && !UD_CHANNELS), "Timing mode requires scanner only");
@@ -60,6 +64,7 @@ constexpr uint16_t lampBits[8] = {
   0x1000, 0x0100, 0x0002, 0x0001, 0x0200, 0x0400, 0x0008, 0x0004
 };
 constexpr uint16_t pulseMs = 250, leaseMs = 2500;
+uint16_t activePulseMs = pulseMs;
 char modes[8];  // 0, 1, P, B. Indexed by legacy channel minus one.
 uint32_t started[8], refreshed[8], lastStart, lastStatus;
 uint8_t lit;
@@ -198,7 +203,7 @@ void serviceLamps(uint32_t now) {
   for (uint8_t i = 0; i < 8; ++i) {
     const uint32_t age = now - started[i];
     if (UD_PAIR && age >= 1600) recentChannels &= ~bit(i);
-    if (now - refreshed[i] >= leaseMs || (modes[i] == 'P' && age >= pulseMs))
+    if (now - refreshed[i] >= leaseMs || (modes[i] == 'P' && age >= activePulseMs))
       modes[i] = '0';
     if (modes[i] == '1' || modes[i] == 'P' || (modes[i] == 'B' && age % 1600 < 800))
       next |= bit(i);
@@ -238,24 +243,28 @@ void executeLine(uint32_t now) {
     return;
   }
   // Only the commissioned pair build accepts two simultaneous pulse channels.
-  const bool pair = UD_PAIR && lengthUsed == 12 && !strncmp(commandLine, "UD1 PAIR ", 9)
-                    && commandLine[9] >= '1' && commandLine[9] <= '8' && commandLine[10] == ' ';
+  const bool duo = UD_BURST && lengthUsed == 11 && !strncmp(commandLine, "UD1 DUO ", 8);
+  const bool legacyPair = UD_PAIR && lengthUsed == 12 && !strncmp(commandLine, "UD1 PAIR ", 9);
+  const char first = (duo || legacyPair) ? commandLine[lengthUsed - 3] : 0;
+  const bool pair = first >= '1' && first <= '8' && commandLine[lengthUsed - 2] == ' ';
   const char digit = commandLine[lengthUsed - 1];
   commandLine[lengthUsed - 1] = 0;
   char mode = pair ? 'P' : 0;
+  const bool tap = UD_BURST && !strcmp(commandLine, "UD1 TAP ");
   const bool step = UD_PAIR && !strcmp(commandLine, "UD1 STEP ");
   const bool follow = UD_PAIR && !strcmp(commandLine, "UD1 NEXT ");
-  if (step || follow) mode = 'P';
+  if (step || follow || tap) mode = 'P';
   if (!strcmp(commandLine, "UD1 PULSE ")) mode = 'P';
   if (!strcmp(commandLine, "UD1 OFF ")) mode = '0';
   if (!strcmp(commandLine, "UD1 ON ")) mode = '1';
   if (!strcmp(commandLine, "UD1 BLINK ")) mode = 'B';
-  if (!mode || digit < '1' || digit > '8' || (pair && digit == commandLine[9])) {
+  if (!mode || digit < '1' || digit > '8' || (pair && digit == first)) {
     Serial.println(F("UD1 ERR SYNTAX"));
     return;
   }
   const uint8_t i = digit - '1';
-  if (!(UD_CHANNELS & bit(i)) || (!UD_RUN && (mode == '1' || mode == 'B'))) {
+  if (!(UD_CHANNELS & bit(i)) || (!UD_RUN && (mode == '1' || mode == 'B')) ||
+      (UD_BURST && mode != '0' && !tap && !duo)) {
     Serial.println(F("UD1 ERR LOCKED"));
     return;
   }
@@ -263,14 +272,14 @@ void executeLine(uint32_t now) {
     if (modes[i] == mode && mode != 'P') {
       refreshed[i] = now;
     } else {
-      // One 1600 ms cycle permits either a simultaneous pair or one STEP
-      // and one distinct NEXT in a narrow window. Never queue a pulse.
+      // The short-pulse build budgets 120 lamp-ms per 400 ms slot.
+      // Both builds require 1600 ms between starts on each channel.
       const uint32_t elapsed = now - lastStart;
       const bool lateOrEarly = follow
         ? !stepChannel || stepChannel == i + 1 || elapsed < 750 || elapsed > 950
-        : startedOnce && elapsed < (UD_PAIR ? 1600 : 1500);
+        : startedOnce && elapsed < (UD_BURST ? 400 : UD_PAIR ? 1600 : 1500);
       if (lateOrEarly || (UD_PAIR && (recentChannels & bit(i))) ||
-          (pair && (recentChannels & bit(commandLine[9] - '1')))) {
+          (pair && (recentChannels & bit(first - '1')))) {
         Serial.println(F("UD1 ERR RATE"));
         return;
       }
@@ -282,6 +291,7 @@ void executeLine(uint32_t now) {
       }
       startBus();
       startedOnce = true;
+      if (UD_BURST) activePulseMs = pair ? 60 : 120;
       if (!follow) lastStart = now;
       stepChannel = step ? i + 1 : 0;
       if (UD_PAIR) recentChannels |= bit(i);
@@ -289,7 +299,7 @@ void executeLine(uint32_t now) {
     }
   }
   if (pair) {
-    const uint8_t other = commandLine[9] - '1';
+    const uint8_t other = first - '1';
     recentChannels |= bit(other);
     modes[other] = 'P';
     started[other] = refreshed[other] = now;
@@ -298,7 +308,7 @@ void executeLine(uint32_t now) {
   serviceLamps(now);
   Serial.print(F("UD1 OK "));
   if (pair) {
-    Serial.write(commandLine[9]);
+    Serial.write(first);
     Serial.write(' ');
   }
   Serial.write(digit);
