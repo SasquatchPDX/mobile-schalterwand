@@ -1,5 +1,11 @@
 # Panel inventory and verification
 
+## Normalized playback and lamp sweeps · 27 December 2026
+
+All 60 playback copies measured between −16.01 and −15.98 LUFS after processing. Highest true peak was −2.03 dBTP. Original checksums and clip mappings were unchanged. The service runs at gain 1.00 with a linked 0.20 peak ceiling. PipeWire reported 90% on bcm2835 Headphones.
+
+The installed STEP-capable pair build verified over 5,536 bytes. The emulated scanner returned 63 snapshots with pulse lengths of 248.8–250.0 ms and rejected mistimed commands. The live Uno confirmed the first eight steps in front order. The host drops a late second step. No cycle exceeds two 250 ms lamp pulses.
+
 ## Lamp rhythms and Pi gain · 27 December 2026
 
 The operator heard quiet audio at 0.60 gain and requested 0.95. The service now runs with 0.95 gain, a quarter-second initial ramp and linked stereo peak limiting at 0.20. The hardware mixer was left unchanged. The live journal recorded a non-silent block on R05, followed by an R01 turn in the local usage log. Both dials pan fully left. R04 is a full-right check. The controller confirmed the first eight paired pulses and subsequent idle states, including all eight channels at different repetition rates. The focused host suite passed 25 tests.

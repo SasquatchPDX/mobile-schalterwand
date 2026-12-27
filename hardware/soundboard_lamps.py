@@ -13,7 +13,8 @@ class ClickLamps:
     The firmware ends pulses after 250 ms, including when the host disconnects.
     Never queue delayed flashes or retransmit an unacknowledged pulse.
     """
-    def __init__(self, link, clock=time.monotonic, *, random_lamps=False, lamp_pairs=False):
+    def __init__(self, link, clock=time.monotonic, *, random_lamps=False, lamp_pairs=False,
+                 lamp_chase=False):
         self.link = link
         self.link.write_timeout = .1
         self.channels = front_order()
@@ -24,6 +25,11 @@ class ClickLamps:
         self.next_start = 0
         self.random_lamps = random_lamps
         self.lamp_pairs = lamp_pairs
+        self.lamp_chase = lamp_chase
+        self.sweep = []
+        self.follow = None
+        self.recent = {}
+        self.dial_hint = None
         self.rhythm = []
         self.beat = 0
         self.remaining = []
@@ -87,16 +93,25 @@ class ClickLamps:
 
     def click(self, dial):
         self.check()
+        channel = self.channels[int(lamp_for(dial)[1:]) - 1]
+        if self.lamp_chase and self.idle == "00000000":
+            # Bias the next beat only. Never replay a queue of old turns.
+            self.dial_hint = (channel, self.clock() + .86)
+            return
         if self.phase != "idle" or self.clock() < self.next_start:
             return
-        channel = self.channels[int(lamp_for(dial)[1:]) - 1]
         if self.idle[channel - 1] == "0":
             self._pulse(channel)
 
     def tick(self):
         """Called after dial changes on fresh scanner frames only."""
         self.check()
-        if not self.random_lamps or self.phase != "idle" or self.clock() < self.next_start:
+        if not self.random_lamps or self.phase != "idle":
+            return
+        if self.lamp_chase and self.idle == "00000000":
+            self._chase()
+            return
+        if self.clock() < self.next_start:
             return
         if self.lamp_pairs and self.idle == "00000000":
             # Two independent patterns with periods of 2/4/8 and 3/6 beats.
@@ -110,6 +125,43 @@ class ClickLamps:
         else:
             self._pulse(self._pick())
 
+    def _chase(self):
+        now = self.clock()
+        if self.follow:
+            due, channel = self.follow
+            if now < due:
+                return
+            self.follow = None
+            if now <= due + .09:
+                self._send("NEXT", [self._choose(channel, now)])
+            return
+        if now < self.next_start:
+            return
+        if not self.sweep:
+            # Sweep out and back, then break up the pattern with a shuffled pass.
+            row = self.channels
+            shuffled = random.sample(row, 8)
+            for order, accent in ((row, row[3:5]), (row[::-1], row[2:6:3]),
+                                  (shuffled, [row[0], row[-1]])):
+                self.sweep.extend((order[i], order[i + 1], False) for i in range(0, 8, 2))
+                self.sweep.append((*accent, True))
+        first, second, together = self.sweep.pop(0)
+        first = self._choose(first, now)
+        if together:
+            self._send("PAIR", [first, self._choose(second, now, first)])
+        else:
+            self._send("STEP", [first])
+            self.follow = self.clock() + .80, second
+
+    def _choose(self, preferred, now, exclude=None):
+        available = [n for n in self.channels if n != exclude and now >= self.recent.get(n, 0)]
+        if self.dial_hint:
+            target, until = self.dial_hint
+            self.dial_hint = None
+            if now <= until and target in available:
+                return target
+        return preferred if preferred in available else random.choice(available)
+
     def _pick(self, exclude=None):
         if not self.remaining:
             self.remaining = [n for n in self.channels if self.idle[n - 1] == "0"]
@@ -121,18 +173,24 @@ class ClickLamps:
         return self.remaining.pop()
 
     def _pulse(self, channel, partner=None):
-        self.channel = channel
         if channel in self.remaining:
             self.remaining.remove(channel)
-        self.pulsing = [channel]
+        pulsing = [channel]
         if self.lamp_pairs and self.idle.count("0") >= 2:
-            self.pulsing.append(partner if partner is not None else self._pick(exclude=channel))
-        self.targets = " ".join(map(str, self.pulsing))
-        verb = "PAIR" if len(self.pulsing) == 2 else "PULSE"
+            pulsing.append(partner if partner is not None else self._pick(exclude=channel))
+        self._send("PAIR" if len(pulsing) == 2 else "PULSE", pulsing)
+
+    def _send(self, verb, pulsing):
+        self.pulsing = pulsing
+        self.channel = pulsing[0]
+        self.targets = " ".join(map(str, pulsing))
         command = f"UD1 {verb} {self.targets}\n".encode("ascii")
         self.phase = "ack"
         if self.link.write(command) != len(command):
             raise ConnectionError("Incomplete UD1 pulse command. Check lamp state.")
         self.deadline = self.clock() + 1
         # Leave USB scheduling margin above the pair firmware's 1600 ms limit.
-        self.next_start = self.clock() + (1.62 if self.lamp_pairs else 1.6)
+        if verb != "NEXT":
+            self.next_start = self.clock() + (1.62 if self.lamp_pairs else 1.6)
+        for n in pulsing:
+            self.recent[n] = self.clock() + 1.62

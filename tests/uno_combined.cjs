@@ -28,7 +28,8 @@ spi.onTransfer = b => {
 };
 
 const drives = [0x8000, 4, 2, 0x1000, 0x4000, 0x2000];
-const pair = 0x000400 | 0x000800; // Channels 8 and 7, front L01 and L02.
+const left = 0x000400, next = 0x000800; // Channels 8 and 7, front L01 and L02.
+const pair = left | next;
 const scanMs = 200; // Time the last byte of UD1 SCAN enters the emulated UART.
 const edges = [], scans = [];
 latch.addListener((value, old) => {
@@ -37,8 +38,7 @@ latch.addListener((value, old) => {
   assert.equal(transfers, 3);
   transfers = 0;
   const drive = register & ~pair;
-  const lit = (register & pair) === pair;
-  assert.equal(register & pair, lit ? pair : 0, 'L01 and L02 must change together');
+  const lit = register & pair;
   assert.ok(drive === 0 || drives.includes(drive), 'Unexpected output bits');
   if (scans.at(-1) !== drive) scans.push(drive);
   if (edges.at(-1)?.lit !== lit) edges.push({lit, drive, ms: cpu.cycles / 16000});
@@ -54,9 +54,12 @@ const commands = [
   ...Array.from({length: 8}, (_, i) => [20 * (i + 1), 'UD1 PULSE ' + (i + 1) + '\n']),
   [scanMs - 4, 'UD1 SCAN\n'], [scanMs + 474, 'UD1 PAIR 8 7\n'],
   [scanMs + 550, 'UD1 PULSE 2\n'], [scanMs + 785, 'UD1 ON 1\n'],
+  [scanMs + 2180, 'UD1 STEP 8\n'], [scanMs + 2600, 'UD1 NEXT 7\n'],
+  [scanMs + 3000, 'UD1 NEXT 7\n'], [scanMs + 3050, 'UD1 NEXT 7\n'],
+  [scanMs + 3450, 'UD1 PAIR 8 7\n'],
 ];
 let sent = 0;
-while (cpu.cycles < 16000 * (scanMs + 1100)) {
+while (cpu.cycles < 16000 * (scanMs + 3550)) {
   if (commands.length && cpu.cycles >= 16000 * (commands[0][0] + sent * .5)) {
     const command = commands[0][1];
     assert.ok(uart.writeByte(command.charCodeAt(sent++)));
@@ -68,23 +71,32 @@ while (cpu.cycles < 16000 * (scanMs + 1100)) {
   avr.avrInstruction(cpu);
   cpu.tick();
 }
-assert.deepEqual(edges.map(e => e.lit), [false, true, false]);
+assert.deepEqual(edges.map(e => e.lit), [0, pair, 0, left, 0, next, 0]);
 assert.equal(edges[1].drive, 0x8000, 'Pulse must preserve the active matrix drive');
-const duration = edges[2].ms - edges[1].ms;
-assert.ok(Math.abs(duration - 250) < 2);
+const durations = [474, 2180, 3000].map((start, i) => {
+  const on = edges[2 * i + 1].ms;
+  const duration = edges[2 * i + 2].ms - on;
+  assert.ok(on >= scanMs + start && on < scanMs + start + 10, 'Unexpected pulse start');
+  assert.ok(Math.abs(duration - 250) < 2, 'Unexpected pulse duration');
+  return duration.toFixed(2);
+});
 const cycle = drives.flatMap(d => [d, 0]);
 assert.deepEqual(scans.slice(0, 25), [0, ...cycle, ...cycle]);
 const lines = output.split('\r\n');
 const replies = lines.filter(s => s.startsWith('UD1 '));
 assert.match(lines[0], /^UD1 STATE [?]{8} 0 [01]{4}$/);
 assert.deepEqual(replies.filter(s => /^UD1 (OK|ERR)/.test(s)),
-  [...Array(8).fill('UD1 ERR LOCKED'), 'UD1 OK SCAN', 'UD1 OK 8 7 P', 'UD1 ERR RATE', 'UD1 ERR LOCKED']);
+  [...Array(8).fill('UD1 ERR LOCKED'), 'UD1 OK SCAN', 'UD1 OK 8 7 P', 'UD1 ERR RATE', 'UD1 ERR LOCKED',
+   'UD1 OK 8 P', 'UD1 ERR RATE', 'UD1 OK 7 P', 'UD1 ERR RATE', 'UD1 ERR RATE']);
 const scan = lines.indexOf('UD1 OK SCAN');
 assert.ok(!lines.slice(0, scan).some(line => line.startsWith('SW')));
 assert.match(lines[scan + 1], /^UD1 STATE 00000000 1 [01]{4}$/);
-const ack = replies.indexOf('UD1 OK 8 7 P');
-assert.match(replies[ack + 1], /^UD1 STATE 000000PP 1 [01]{4}$/);
-assert.ok(replies.slice(ack + 2).some(s => /^UD1 STATE 00000000 1 [01]{4}$/.test(s)));
+for (const [channels, mask] of [['8 7', '000000PP'], ['8', '0000000P'], ['7', '000000P0']]) {
+  const ack = replies.indexOf('UD1 OK ' + channels + ' P');
+  assert.match(replies[ack + 1], new RegExp('^UD1 STATE ' + mask + ' 1 [01]{4}$'));
+  const following = replies.slice(ack + 2).find(s => !s.startsWith('UD1 ERR '));
+  assert.match(following, /^UD1 STATE 00000000 1 [01]{4}$/);
+}
 const switches = lines.filter(s => s.startsWith('SW'));
 const frames = Math.floor(switches.length / 12);
 assert.ok(frames >= 12);
@@ -92,4 +104,4 @@ const row = Array.from({length: 12}, (_, i) => 'SW' + (i + 1) + ': Up');
 assert.deepEqual(switches.slice(0, 12), row);
 row[0] = 'SW1: Down';
 assert.deepEqual(switches.slice((frames - 1) * 12, frames * 12), row);
-console.log(`Combined UD1 passed: ${frames} snapshots, SW1 change, ${duration.toFixed(2)} ms L01 + L02 pulse, RATE and LOCKED.`);
+console.log(`Combined UD1 passed: ${frames} snapshots, SW1 change, PAIR/STEP/NEXT ${durations.join('/')} ms, RATE and LOCKED.`);

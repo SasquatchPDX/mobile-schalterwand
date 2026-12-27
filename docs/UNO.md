@@ -46,6 +46,8 @@ Use Watch board separately for receive-only diagnostics. Only one program should
 
 [Sound Board](INSTALL.md#sound-board) defaults to receive-only. After scanning starts, the host waits for idle outputs and skips disabled channels. With `--random-lamps --lamp-pairs`, the host pulses two lamps together every 1.6 seconds, combining two patterns of eight and six beats. Each lamp repeats every 2, 3, 4, 6 or 8 beats. A click takes priority when the cooldown allows, pairing the dial’s mapped lamp with a random second lamp. The host checks acknowledgement, pulse status and return to idle. Missing or unexpected replies stop the session.
 
+The installed pair build supports `--lamp-chase`. It accepts either a pair or two staggered steps in a cycle. Each lamp must rest until at least 1.6 seconds after its previous start. A recent turn can select the next eligible step.
+
 ## Wire protocol
 
 115200 baud, 8N1, ASCII. Commands end in LF only. Replies use CRLF. Wait for a complete status before sending a request. Send one command at a time and wait for its acknowledgement and status. No blind retries.
@@ -57,6 +59,8 @@ Use Watch board separately for receive-only diagnostics. Only one program should
 | `UD1 STOP` | Clear lamps, initializing the bus if enabled. Scanning continues when configured |
 | `UD1 PULSE 8` | Pulse front lamp L01 for 250 ms. Start spacing is at least 1.5 s |
 | `UD1 PAIR 8 7` | Requires `UD_PAIR=1` and two distinct enabled channels. Send LF only. Front lamps L01 and L02 pulse together for 250 ms. The reply is `UD1 OK 8 7 P` then `UD1 STATE 000000PP 1 xxxx`, where each x is a BL input bit. |
+| `UD1 STEP 8` | Starts a 1.6 second cycle with one 250 ms pulse. The reply is `UD1 OK 8 P` followed by status. |
+| `UD1 NEXT 7` | One different channel may pulse 750–950 ms after STEP. The reply is `UD1 OK 7 P` followed by status. STOP cancels eligibility. No second pulse without a fresh command. |
 | `UD1 OFF 8` | Cancel one channel |
 | `UD1 ON 8`, `UD1 BLINK 8` | Run mode only. Refresh within 2.5 s or the channel expires. Blink alternates every 800 ms |
 

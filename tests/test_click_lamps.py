@@ -151,6 +151,46 @@ class ClickLampTests(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             lamps.receive(LEFT)
 
+    def test_chase_sweeps_and_cooldowns(self):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True,
+                           lamp_pairs=True, lamp_chase=True)
+        lamps.receive(IDLE)
+        starts = {}
+        order = []
+        for i in range(500):
+            self.now = i * .05
+            if i > 340 and i % 3 == 0:
+                lamps.click("R01")
+            if i % 10 == 0:
+                lamps.receive(IDLE)
+            lamps.tick()
+            if lamps.phase != "ack":
+                continue
+            for n in lamps.pulsing:
+                self.assertGreaterEqual(self.now - starts.get(n, -2), 1.6)
+                starts[n] = self.now
+            order.append(lamps.pulsing)
+            lamps.receive(f"UD1 OK {lamps.targets} P".encode())
+            modes = "".join("P" if n in lamps.pulsing else "0" for n in range(1, 9))
+            lamps.receive(f"UD1 STATE {modes} 1 0000".encode())
+            lamps.receive(IDLE)
+        self.assertEqual(order[:8], [[i] for i in range(8, 0, -1)])
+        self.assertEqual(order[8], [5, 4])
+        self.assertEqual(order[9:17], [[i] for i in range(1, 9)])
+        self.assertEqual(self.link.write.call_args_list[:2],
+                         [call(b"UD1 STEP 8\n"), call(b"UD1 NEXT 7\n")])
+
+    def test_missed_second_pulse_expires(self):
+        lamps = ClickLamps(self.link, clock=lambda: self.now, random_lamps=True,
+                           lamp_pairs=True, lamp_chase=True)
+        lamps.receive(IDLE)
+        lamps.tick()
+        for line in (ACK, LEFT, IDLE):
+            lamps.receive(line)
+        self.now = 1.0
+        lamps.tick()
+        self.link.write.assert_called_once_with(b"UD1 STEP 8\n")
+
     def test_refuse_non_scanning_uninitialized_active_or_locked_panel(self):
         for line in (b"UD1 STATE 00000000 0 0000", b"UD1 STATE ???????? 1 0000",
                      LEFT, b"UD1 STATE -------- 1 0000"):

@@ -166,7 +166,8 @@ def sound_board(args):
             device = find_uno(args.port, args.lamp_serial)
             link = stack.enter_context(open_port(device))
             if args.lamp_serial:
-                lamps = ClickLamps(link, random_lamps=args.random_lamps, lamp_pairs=args.lamp_pairs)
+                lamps = ClickLamps(link, random_lamps=args.random_lamps, lamp_pairs=args.lamp_pairs,
+                                   lamp_chase=args.lamp_chase)
             panel = Stream(link, lamps.receive if lamps else None)
             print(f"Waiting for SW1–SW12 reports on {device.device}.")
         print(f"Sound Board · {len(files)} clips · M mute, Q stop", flush=True)
@@ -222,6 +223,8 @@ def main():
                        help="Shuffle through enabled lamps about every 1.6 seconds between clicks")
     board.add_argument("--lamp-pairs", action="store_true",
                        help="Panel verified for two simultaneous 250 ms pulses during scanning")
+    board.add_argument("--lamp-chase", action="store_true",
+                       help="Alternate staggered sweeps and paired accents on STEP-capable firmware")
     board.add_argument("--confirm-lamp-pulses", action="store_true",
                        help="Owner has verified and approved lamp pulses while scanning on this panel")
     live = modes.add_parser("play", help="Commissioned controller and speakers")
@@ -256,6 +259,8 @@ def main():
             simulator.error("--allow-panel also requires --confirm-isolated")
         launch(args.port, not args.no_browser, allow_panel=args.allow_panel)
     elif args.mode == "soundboard":
+        if args.lamp_chase and not args.lamp_pairs:
+            board.error("--lamp-chase requires --lamp-pairs")
         if args.lamp_pairs and not args.random_lamps:
             board.error("--lamp-pairs requires --random-lamps and an approved paired-lamp controller")
         if args.lamp_serial is not None or args.confirm_lamp_pulses or args.random_lamps:

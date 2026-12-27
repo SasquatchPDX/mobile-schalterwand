@@ -64,6 +64,7 @@ char modes[8];  // 0, 1, P, B. Indexed by legacy channel minus one.
 uint32_t started[8], refreshed[8], lastStart, lastStatus;
 uint8_t lit;
 bool startedOnce, initialized;
+uint8_t stepChannel, recentChannels;
 char commandLine[24];
 uint8_t lengthUsed;
 bool discard;
@@ -196,6 +197,7 @@ void serviceLamps(uint32_t now) {
   uint8_t next = 0;
   for (uint8_t i = 0; i < 8; ++i) {
     const uint32_t age = now - started[i];
+    if (UD_PAIR && age >= 1600) recentChannels &= ~bit(i);
     if (now - refreshed[i] >= leaseMs || (modes[i] == 'P' && age >= pulseMs))
       modes[i] = '0';
     if (modes[i] == '1' || modes[i] == 'P' || (modes[i] == 'B' && age % 1600 < 800))
@@ -226,6 +228,7 @@ void executeLine(uint32_t now) {
     return;
   }
   if (!strcmp(commandLine, "UD1 STOP")) {
+    stepChannel = 0;
     memset(modes, '0', sizeof modes);
     lit = 0;
     startBus();
@@ -240,6 +243,9 @@ void executeLine(uint32_t now) {
   const char digit = commandLine[lengthUsed - 1];
   commandLine[lengthUsed - 1] = 0;
   char mode = pair ? 'P' : 0;
+  const bool step = UD_PAIR && !strcmp(commandLine, "UD1 STEP ");
+  const bool follow = UD_PAIR && !strcmp(commandLine, "UD1 NEXT ");
+  if (step || follow) mode = 'P';
   if (!strcmp(commandLine, "UD1 PULSE ")) mode = 'P';
   if (!strcmp(commandLine, "UD1 OFF ")) mode = '0';
   if (!strcmp(commandLine, "UD1 ON ")) mode = '1';
@@ -257,7 +263,14 @@ void executeLine(uint32_t now) {
     if (modes[i] == mode && mode != 'P') {
       refreshed[i] = now;
     } else {
-      if (startedOnce && now - lastStart < (UD_PAIR ? 1600 : 1500)) {
+      // One 1600 ms cycle permits either a simultaneous pair or one STEP
+      // and one distinct NEXT in a narrow window. Never queue a pulse.
+      const uint32_t elapsed = now - lastStart;
+      const bool lateOrEarly = follow
+        ? !stepChannel || stepChannel == i + 1 || elapsed < 750 || elapsed > 950
+        : startedOnce && elapsed < (UD_PAIR ? 1600 : 1500);
+      if (lateOrEarly || (UD_PAIR && (recentChannels & bit(i))) ||
+          (pair && (recentChannels & bit(commandLine[9] - '1')))) {
         Serial.println(F("UD1 ERR RATE"));
         return;
       }
@@ -269,11 +282,15 @@ void executeLine(uint32_t now) {
       }
       startBus();
       startedOnce = true;
-      lastStart = started[i] = refreshed[i] = now;
+      if (!follow) lastStart = now;
+      stepChannel = step ? i + 1 : 0;
+      if (UD_PAIR) recentChannels |= bit(i);
+      started[i] = refreshed[i] = now;
     }
   }
   if (pair) {
     const uint8_t other = commandLine[9] - '1';
+    recentChannels |= bit(other);
     modes[other] = 'P';
     started[other] = refreshed[other] = now;
   }
